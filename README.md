@@ -7,7 +7,7 @@
 - **DLNA / UPnP 接收端**：AVTransport / RenderingControl / ConnectionManager（SOAP 控制 + GENA 事件 + SSDP 发现），手机的视频投屏、图库投屏可直接发现并投送到 `幕投(主机名)`
 - **Google Cast**：可选开启（内置 cast-receiver）
 - **哔哩必连（NVA）**：可选开启，接收哔哩哔哩 TV 端投屏，支持弹幕、换清晰度、自动连播
-- **AirPlay**：可选开启——iPhone / iPad / Mac 的屏幕镜像与音频投送（随 app 打包 UxPlay + 精简 GStreamer 运行库，无需另外安装）
+- **AirPlay**：iPhone / iPad / Mac 的屏幕镜像与音频投送——macOS 12+ 可直接用系统自带的「隔空播放接收器」；另提供**可选组件 UxPlay**（在 设置 → 协议 里一键安装，独立下载不打包进 app）
 - **播放方式**：内嵌 MPV（libmpv）· 外部 mpv · IINA · 系统浏览器 · 直播列表
 - **照片**：原生图片视图（EXIF 自动转正、支持 HEIC、切图无延迟）；投过的照片自动缓存，可「上一张 / 下一张 / 自动轮播」
 - **音频**：DLNA 音乐与 AirPlay 音频共用「音频窗口」——封面、歌名、歌手 / 专辑、进度；已投过的歌自动缓存，可「上一首 / 下一首」；封面自动从内嵌图/元数据读取
@@ -48,10 +48,11 @@
 
 ## 更新日志
 
+- **0.3.4**：UxPlay 改为**可选组件**（app 不再打包，187MB 瘦身回来；设置 → 协议 可一键下载安装）；README 提示 macOS 自带「隔空播放接收器」也可收 AirPlay；修复 UxPlay 在 Dock 显示图标（helper app 内在 real_main 里设 accessory 策略）
 - **0.3.3**：修复内置播放器投照片后手机断开（Stop）窗口不自动关闭；UxPlay 意外退出自动重启；检查更新改为语义版本比较
 - **0.3.2**：内部标识全面更名——bundle id `com.zliz.macastnext`、数据目录 `~/Library/Application Support/MacastNext/`、日志 `MacastNext.log`、可执行文件 `MacastNext`（旧设置/缓存首次启动自动迁移；因 bundle id 变更，需在系统弹窗里重新允许「本地网络」权限）
 - **0.3.1**：音频窗口新增「上一首 / 下一首」（已投曲目本地缓存，可前后切换）；GitHub 仓库更名为 **MacastNext**（更新检查地址同步）
-- **0.3.0**：更名为 **幕投 / Macast Next**（中文显示「幕投」、英文显示「Macast Next」）；直播频道常驻菜单栏面板，不再占用「播放器」选项；直播流失败自动重试一次；关闭播放窗后重选同一频道可重新打开；新增 **AirPlay** 接收（UxPlay + GStreamer 已打包进 app，设置 → 协议 或菜单栏「接收协议」里开启）；新增统一**音频窗口**（DLNA 音频 / AirPlay 音频：封面、歌名、歌手、专辑、进度）
+- **0.3.0**：更名为 **幕投 / Macast Next**（中文显示「幕投」、英文显示「Macast Next」）；直播频道常驻菜单栏面板，不再占用「播放器」选项；直播流失败自动重试一次；关闭播放窗后重选同一频道可重新打开；新增统一**音频窗口**（DLNA 音频 / AirPlay 音频：封面、歌名、歌手、专辑、进度）
 - **0.2.1**：修复手机断开后再次投播无反应（HTTP keep-alive）、修复重投同一张照片不显示
 - **0.2.0**：首个正式版（2026-12-20）
 

@@ -3,9 +3,9 @@ import Foundation
 /// AirPlay / screen-mirroring receiver via **UxPlay** (open-source AirPlay2 mirror + audio server,
 /// GPLv3 — https://github.com/FDH2/UxPlay), run as a sidecar process like cast-receiver.
 ///
-/// Binary lookup order: bundle `Contents/Resources/bin/uxplay`, `~/dev/uxplay-src/uxplay`,
-/// `/opt/homebrew/bin/uxplay`, `/usr/local/bin/uxplay`. (UxPlay links to Homebrew's GStreamer
-/// stack, so it is not bundled in the app for now — it is optional and off by default.)
+/// UxPlay is NOT bundled in the app: it ships as an optional component (UxPlay.app built by
+/// `Scripts/package_uxplay.py`, published as `UxPlay-1.73.7-macOS-arm64.zip`) and is installed
+/// on demand into `~/Library/Application Support/MacastNext/UxPlay.app`.
 final class AirPlayService {
     private var proc: Process?
     private(set) var running = false
@@ -13,17 +13,68 @@ final class AirPlayService {
     private var restartItem: DispatchWorkItem?
     private var recentExits: [Date] = []
 
+    /// Optional component location: ~/Library/Application Support/MacastNext/UxPlay.app
+    static var helperAppURL: URL {
+        URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/MacastNext/UxPlay.app")
+    }
+    static let helperZipName = "UxPlay-1.73.7-macOS-arm64.zip"
+    /// Downloads the latest release's optional UxPlay asset (GitHub redirects `latest/download/…`).
+    static var downloadURL: URL {
+        URL(string: "https://github.com/zlizpro/MacastNext/releases/latest/download/\(helperZipName)")!
+    }
+
     static func resolveBinary() -> String? {
-        let home = NSHomeDirectory()
-        var candidates: [String] = []
-        if let res = Bundle.main.resourceURL?.appendingPathComponent("bin/uxplay").path {
-            candidates.append(res)
-        }
-        candidates.append(home + "/dev/uxplay-src/uxplay")
-        candidates.append("/opt/homebrew/bin/uxplay")
-        candidates.append("/usr/local/bin/uxplay")
-        for c in candidates where FileManager.default.isExecutableFile(atPath: c) { return c }
-        return nil
+        let bin = helperAppURL.appendingPathComponent("Contents/MacOS/uxplay").path
+        return FileManager.default.isExecutableFile(atPath: bin) ? bin : nil
+    }
+
+    /// Download + unzip the optional UxPlay.app into Application Support.
+    /// Progress / completion callbacks are on the main queue.
+    static func install(progress: @escaping (String) -> Void, completion: @escaping (Bool, String?) -> Void) {
+        let fm = FileManager.default
+        let tmpDir = fm.temporaryDirectory.appendingPathComponent("macastnext-uxplay-install", isDirectory: true)
+        try? fm.removeItem(at: tmpDir)
+        try? fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        let zipURL = tmpDir.appendingPathComponent(helperZipName)
+        Log.shared.info("UxPlay optional install: downloading \(downloadURL.absoluteString)")
+        DispatchQueue.main.async { progress(L.t("正在下载 UxPlay…", "Downloading UxPlay…")) }
+        URLSession.shared.downloadTask(with: downloadURL) { tmpFile, resp, err in
+            guard let tmpFile = tmpFile else {
+                DispatchQueue.main.async { completion(false, err?.localizedDescription ?? "download failed") }
+                return
+            }
+            if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
+                DispatchQueue.main.async { completion(false, "HTTP \(http.statusCode)") }
+                return
+            }
+            do {
+                try fm.moveItem(at: tmpFile, to: zipURL)
+                DispatchQueue.main.async { progress(L.t("正在解压…", "Extracting…")) }
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+                p.arguments = ["-x", "-k", zipURL.path, tmpDir.path]
+                try p.run()
+                p.waitUntilExit()
+                guard p.terminationStatus == 0 else {
+                    DispatchQueue.main.async { completion(false, "ditto -x failed") }
+                    return
+                }
+                let extracted = tmpDir.appendingPathComponent("UxPlay.app")
+                guard fm.isExecutableFile(atPath: extracted.appendingPathComponent("Contents/MacOS/uxplay").path) else {
+                    DispatchQueue.main.async { completion(false, "UxPlay.app missing in archive") }
+                    return
+                }
+                let dest = helperAppURL
+                if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
+                try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.moveItem(at: extracted, to: dest)
+                try? fm.removeItem(at: tmpDir)
+                Log.shared.info("UxPlay optional install: installed at \(dest.path)")
+                DispatchQueue.main.async { completion(true, nil) }
+            } catch {
+                DispatchQueue.main.async { completion(false, error.localizedDescription) }
+            }
+        }.resume()
     }
 
     static var isAvailable: Bool { resolveBinary() != nil }
@@ -52,7 +103,7 @@ final class AirPlayService {
             if old.isRunning { old.terminate() }
         }
         guard let bin = Self.resolveBinary() else {
-            Log.shared.error("AirPlay (uxplay) binary not found — bundle Resources/bin/uxplay, ~/dev/uxplay-src/uxplay, /opt/homebrew/bin/uxplay")
+            Log.shared.info("AirPlay (uxplay) not installed (optional component) — nothing to launch")
             return
         }
         let p = Process()
@@ -73,20 +124,20 @@ final class AirPlayService {
             try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: f)
         }
         p.arguments = ["-n", name, "-nh", "-vsync", "no", "-md", Self.metaPath, "-ca", Self.coverPath]
-        // bundled runtime (Resources/gstreamer-1.0 + Resources/bin/gst-plugin-scanner):
-        // point GStreamer at our own plugins + scanner, and keep its registry in a writable cache
-        if let resPath = Bundle.main.resourceURL?.path, bin.hasPrefix(resPath) {
-            let pluginDir = resPath + "/gstreamer-1.0"
-            let scanner = resPath + "/bin/gst-plugin-scanner"
-            if FileManager.default.fileExists(atPath: pluginDir) {
-                var env = ProcessInfo.processInfo.environment
-                env["GST_PLUGIN_SYSTEM_PATH"] = pluginDir
-                if FileManager.default.isExecutableFile(atPath: scanner) { env["GST_PLUGIN_SCANNER"] = scanner }
-                let cacheDir = NSHomeDirectory() + "/Library/Caches/com.zliz.macastnext"
-                try? FileManager.default.createDirectory(atPath: cacheDir, withIntermediateDirectories: true)
-                env["GST_REGISTRY"] = cacheDir + "/gst-registry.bin"
-                p.environment = env
-            }
+        // helper app layout: .../UxPlay.app/Contents/MacOS/uxplay + Resources/gstreamer-1.0 +
+        // Resources/bin/gst-plugin-scanner → point GStreamer at those + writable registry cache
+        let helperRes = URL(fileURLWithPath: bin).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources").path
+        let pluginDir = helperRes + "/gstreamer-1.0"
+        let scanner = helperRes + "/bin/gst-plugin-scanner"
+        if FileManager.default.fileExists(atPath: pluginDir) {
+            var env = ProcessInfo.processInfo.environment
+            env["GST_PLUGIN_SYSTEM_PATH"] = pluginDir
+            if FileManager.default.isExecutableFile(atPath: scanner) { env["GST_PLUGIN_SCANNER"] = scanner }
+            let cacheDir = NSHomeDirectory() + "/Library/Caches/com.zliz.macastnext"
+            try? FileManager.default.createDirectory(atPath: cacheDir, withIntermediateDirectories: true)
+            env["GST_REGISTRY"] = cacheDir + "/gst-registry.bin"
+            p.environment = env
         }
         let logPath = NSHomeDirectory() + "/Library/Logs/uxplay.log"
         FileManager.default.createFile(atPath: logPath, contents: nil)

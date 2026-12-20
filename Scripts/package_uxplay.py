@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Bundle UxPlay (AirPlay server) + a trimmed GStreamer runtime into the .app.
+"""Package UxPlay (AirPlay server) + trimmed GStreamer runtime as an optional helper app.
 
-usage: bundle_uxplay.py <path to .app>
+usage: package_uxplay.py [out.app]   (default: dist/UxPlay.app)
 
-- copies uxplay -> Contents/Resources/bin/uxplay
-- copies gst-plugin-scanner -> Contents/Resources/bin/gst-plugin-scanner
-- copies the selected GStreamer plugin dylibs -> Contents/Resources/gstreamer-1.0/
-- copies the Homebrew dylib closure of all of the above -> Contents/Frameworks/
-- rewrites install names to @loader_path so the bundle no longer needs /opt/homebrew
-- ad-hoc re-signs every touched binary / dylib
+Produces a self-contained `UxPlay.app` (LSUIElement): uxplay + 29 GStreamer plugins +
+gst-plugin-scanner + Homebrew dylib closure, install names rewritten to @loader_path.
+It is shipped as a separate optional download (UxPlay-1.73.7-macOS-arm64.zip), NOT bundled
+in Macast Next — the app installs it on demand into ~/Library/Application Support/MacastNext/.
 
 Env: UXPLAY_SRC (default ~/dev/uxplay-src/uxplay)
      GST_PREFIX (default: /opt/homebrew/opt/gstreamer)
@@ -73,13 +71,10 @@ def resolve(dep, origin_dir):
     return os.path.realpath(dep) if os.path.exists(dep) else None
 
 def main():
-    if len(sys.argv) < 2:
-        print(__doc__)
-        return 2
-    app = sys.argv[1]
+    app = sys.argv[1] if len(sys.argv) > 1 else "dist/UxPlay.app"
     uxplay = os.environ.get("UXPLAY_SRC", os.path.expanduser("~/dev/uxplay-src/uxplay"))
     if not os.path.isfile(uxplay):
-        print(f"bundle_uxplay: uxplay not found at {uxplay} — skipping AirPlay bundling")
+        print(f"package_uxplay: uxplay not found at {uxplay} — skipping AirPlay bundling")
         return 0
     gst = os.environ.get("GST_PREFIX")
     if not gst:
@@ -93,7 +88,7 @@ def main():
             plugdir = cand
             break
     if plugdir is None:
-        print(f"bundle_uxplay: gstreamer plugins not found under {gst} — skipping AirPlay bundling")
+        print(f"package_uxplay: gstreamer plugins not found under {gst} — skipping AirPlay bundling")
         return 0
     scanner = None
     for cand in (os.path.join(gst, "libexec/gstreamer-1.0/gst-plugin-scanner"),):
@@ -104,11 +99,14 @@ def main():
         g2 = glob.glob(os.path.join(gst, "**/gst-plugin-scanner"), recursive=True)
         scanner = g2[0] if g2 else None
 
+    if os.path.exists(app):
+        shutil.rmtree(app)
     res = os.path.join(app, "Contents/Resources")
     bin_dir = os.path.join(res, "bin")
     plg_out = os.path.join(res, "gstreamer-1.0")
     fw = os.path.join(app, "Contents/Frameworks")
-    for d in (bin_dir, plg_out, fw):
+    uxmacos = os.path.join(app, "Contents/MacOS")
+    for d in (bin_dir, plg_out, fw, uxmacos):
         os.makedirs(d, exist_ok=True)
 
     # ---- what goes where ---------------------------------------------------------------
@@ -176,13 +174,34 @@ def main():
         rewrite_deps(dst, dst)
         run(["codesign", "--force", "--sign", "-", dst])
 
-    # binaries
-    for src, dst in ([(uxplay, os.path.join(bin_dir, "uxplay"))] +
+    # Info.plist: LSUIElement helper app (no Dock icon — uxplay also sets the accessory
+    # activation policy in code; the plist keeps it out of the Dock even before that kicks in)
+    with open(os.path.join(app, "Contents/Info.plist"), "w") as f:
+        f.write("""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key><string>uxplay</string>
+    <key>CFBundleIdentifier</key><string>com.zliz.macastnext.uxplay</string>
+    <key>CFBundleName</key><string>UxPlay</string>
+    <key>CFBundleDisplayName</key><string>UxPlay</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>1.73.7</string>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+""")
+    with open(os.path.join(app, "Contents/PkgInfo"), "w") as f:
+        f.write("APPL????")
+    for src, dst in ([(uxplay, os.path.join(uxmacos, "uxplay"))] +
                      ([(scanner, os.path.join(bin_dir, "gst-plugin-scanner"))] if scanner else [])):
         shutil.copy2(src, dst)
         os.chmod(dst, 0o755)
         rewrite_deps(dst, src)
         run(["codesign", "--force", "--sign", "-", dst])
+    run(["codesign", "--force", "--sign", "-", "--deep", app])
 
     # plugins
     for p in plugins:
@@ -192,8 +211,8 @@ def main():
         run(["codesign", "--force", "--sign", "-", dst])
 
     mb = sum(os.path.getsize(os.path.join(fw, b)) for b in closure if os.path.exists(os.path.join(fw, b))) / 1e6
-    print(f"AirPlay bundled: uxplay + gst-plugin-scanner + {len(plugins)} plugins, "
-          f"{copied_fw} new dylibs in Frameworks (~{mb:.0f} MB gst closure)")
+    print(f"packaged {app}: uxplay + gst-plugin-scanner + {len(plugins)} plugins, "
+          f"{len(closure)} dylibs in Frameworks (~{mb:.0f} MB)")
     return 0
 
 if __name__ == "__main__":

@@ -16,6 +16,9 @@ final class AppModel: ObservableObject {
     @Published var liveChannels: [LiveChannel] = []
     @Published var castPort: UInt16 = 0
     @Published var airplayRunning = false
+    @Published var uxplayAvailable = AirPlayService.isAvailable   // optional UxPlay component installed?
+    @Published var uxplayInstalling = false
+    @Published var uxplayInstallMessage: String?
     @Published var updateStatus: String?
     @Published var updateChecking = false
     // cast-photo local slideshow (see PhotoCache)
@@ -703,6 +706,7 @@ final class AppModel: ObservableObject {
     // MARK: - AirPlay (external UxPlay sidecar)
 
     private func startAirPlayIfNeeded() {
+        uxplayAvailable = AirPlayService.isAvailable
         guard store.settings.airplayEnabled else { return }
         if AirPlayService.isAvailable {
             airPlayService.start(name: settings.friendlyName)
@@ -710,9 +714,32 @@ final class AppModel: ObservableObject {
             if airplayRunning { startAirPlayWatch() }
         } else {
             airplayRunning = false
-            Log.shared.error("AirPlay: UxPlay not found — install UxPlay (binary at ~/dev/uxplay-src/uxplay or /opt/homebrew/bin/uxplay)")
-            Notifier.notify(title: AppIdentity.name,
-                            body: L.t("未找到 UxPlay：AirPlay 需要先安装 UxPlay", "UxPlay not found: AirPlay needs UxPlay installed"))
+            // optional component missing → turn the switch back off quietly (install it from 设置 → 协议)
+            store.update { $0.airplayEnabled = false }
+            settings = store.settings
+            Log.shared.info("AirPlay: UxPlay optional component not installed — airplayEnabled reset to false")
+        }
+    }
+
+    /// Download + install the optional UxPlay component (设置 → 协议 → 安装 UxPlay).
+    func installUxPlay() {
+        guard !uxplayInstalling else { return }
+        uxplayInstalling = true
+        uxplayInstallMessage = L.t("正在下载 UxPlay…", "Downloading UxPlay…")
+        AirPlayService.install(progress: { [weak self] msg in
+            self?.uxplayInstallMessage = msg
+        }) { [weak self] ok, err in
+            guard let self = self else { return }
+            self.uxplayInstalling = false
+            self.uxplayAvailable = AirPlayService.isAvailable
+            if ok {
+                self.uxplayInstallMessage = nil
+                Log.shared.info("UxPlay optional install: ready (available=\(self.uxplayAvailable))")
+                if self.store.settings.airplayEnabled { self.startAirPlayIfNeeded() }
+            } else {
+                self.uxplayInstallMessage = L.t("安装失败：", "Install failed: ") + (err ?? "?")
+                Log.shared.error("UxPlay optional install failed: \(err ?? "?")")
+            }
         }
     }
 
@@ -962,10 +989,10 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.3.3").
+    /// Called on the main queue with the latest release tag (e.g. "v0.3.4").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.3"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.4"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)
