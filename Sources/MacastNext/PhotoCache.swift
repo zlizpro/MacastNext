@@ -15,12 +15,12 @@ final class PhotoCache {
     private let maxFiles = 200
     /// uri → cached local file (so re-casting the same photo URL shows the cached copy at once)
     private var localByURI: [String: URL] = [:]
-    private let queue = DispatchQueue(label: "MacastSwift.photoCache")
+    private let queue = DispatchQueue(label: "MacastNext.photoCache")
     private static let imageExts: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff"]
 
     private init() {
         let base = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/MacastSwift", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/MacastNext", isDirectory: true)
         dir = base.appendingPathComponent("castcache", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }

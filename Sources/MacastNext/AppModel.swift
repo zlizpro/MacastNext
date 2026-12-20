@@ -519,7 +519,7 @@ final class AppModel: ObservableObject {
             }
         }
 
-        _ = UserScripts.dir   // make sure ~/Library/Application Support/MacastSwift/scripts exists
+        _ = UserScripts.dir   // make sure ~/Library/Application Support/MacastNext/scripts exists
 
         let ssdp = SSDPService(uuid: s.uuid, httpPort: http.port, server: serverHeader)
         ssdp.start()
@@ -571,7 +571,7 @@ final class AppModel: ObservableObject {
 
         let ips = getIPv4Interfaces().map { $0.ip }
         addressText = "\(ips.isEmpty ? "127.0.0.1" : ips.joined(separator: "/")):\(http.port) · DLNA"
-        Log.shared.info("MacastSwift started http=\(http.port) name=\(s.friendlyName) player=\(s.player)")
+        Log.shared.info("MacastNext started http=\(http.port) name=\(s.friendlyName) player=\(s.player)")
 
         if s.castEnabled { startCastIfNeeded() }
         if s.airplayEnabled { startAirPlayIfNeeded() }
@@ -649,7 +649,7 @@ final class AppModel: ObservableObject {
         photoMode = false
         stopPhotoTimer()
         syncPhotoHUD()
-        Log.shared.info("MacastSwift stopped")
+        Log.shared.info("MacastNext stopped")
     }
 
     func toggle() {
@@ -675,7 +675,7 @@ final class AppModel: ObservableObject {
         nva?.stop()
         engine?.shutdownSync()
         http?.stop()
-        Log.shared.info("MacastSwift stopSync done")
+        Log.shared.info("MacastNext stopSync done")
     }
 
     // MARK: - Google Cast (external Go cast-receiver)
@@ -776,7 +776,7 @@ final class AppModel: ObservableObject {
     /// Finder → the config directory (settings.json, live.m3u8, macast.ass, watch_later…).
     func openConfigDirectory() {
         let dir = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/MacastSwift", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/MacastNext", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.open(dir)
     }
@@ -948,10 +948,10 @@ final class AppModel: ObservableObject {
         }.resume()
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.3.1").
+    /// Called on the main queue with the latest release tag (e.g. "v0.3.2").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.1"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.2"
         let msg = latest == cur ? L.t("已是最新版本", "Already up to date")
             : L.t("发现新版本 \(latest)", "New version available: \(latest)")
         if latest != cur {

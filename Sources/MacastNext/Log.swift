@@ -14,7 +14,7 @@ final class Log {
         let dir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        logPath = dir.appendingPathComponent("MacastSwift.log").path
+        logPath = dir.appendingPathComponent("MacastNext.log").path
         FileManager.default.createFile(atPath: logPath, contents: nil)
         fh = FileHandle(forWritingAtPath: logPath)
     }

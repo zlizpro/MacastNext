@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simulated DLNA phone (sender) for MacastSwift verification.
+"""Simulated DLNA phone (sender) for MacastNext verification.
 
 Usage:
   python3 Scripts/sim_client.py [--host 127.0.0.1] [--port PORT] [--media URL] [--suite all]
@@ -19,7 +19,7 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 
-LOG_PATH = os.path.expanduser("~/Library/Logs/MacastSwift.log")
+LOG_PATH = os.path.expanduser("~/Library/Logs/MacastNext.log")
 MEDIA_DEFAULT = "http://127.0.0.1:18080/test.mp4"
 
 PASS, FAIL = [], []
@@ -192,7 +192,7 @@ def main():
     if not port:
         print("cannot determine port (pass --port)")
         return 2
-    print(f"MacastSwift at {args.host}:{port}  media={args.media}")
+    print(f"MacastNext at {args.host}:{port}  media={args.media}")
 
     c = Client(args.host, port)
 

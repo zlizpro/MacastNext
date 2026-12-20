@@ -15,7 +15,7 @@ enum NVADanmaku {
     }
 
     static var subFilePath: String {
-        NSHomeDirectory() + "/Library/Application Support/MacastSwift/macast.ass"
+        NSHomeDirectory() + "/Library/Application Support/MacastNext/macast.ass"
     }
 
     // MARK: - download + convert

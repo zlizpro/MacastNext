@@ -16,7 +16,7 @@ final class MPVProcessEngine: PlaybackEngine {
     private let ontop: Bool
     private let hwdecEnabled: Bool
     private let configuredPath: String?
-    private let queue = DispatchQueue(label: "MacastSwift.mpv")
+    private let queue = DispatchQueue(label: "MacastNext.mpv")
 
     private var proc: Process?
     private var sockPath = ""
@@ -91,7 +91,7 @@ final class MPVProcessEngine: PlaybackEngine {
             running = false
             return
         }
-        sockPath = NSTemporaryDirectory() + "macastswift-mpv-\(getpid()).sock"
+        sockPath = NSTemporaryDirectory() + "macastnext-mpv-\(getpid()).sock"
         unlink(sockPath)
 
         let p = Process()
@@ -192,7 +192,7 @@ final class MPVProcessEngine: PlaybackEngine {
             onEvent?(.error("找不到 iina-cli（请先安装 IINA）"))
             return
         }
-        sockPath = NSTemporaryDirectory() + "macastswift-iina-\(getpid()).sock"
+        sockPath = NSTemporaryDirectory() + "macastnext-iina-\(getpid()).sock"
         unlink(sockPath)
         connectionLostIfNeeded()
         if let p = proc, p.isRunning { p.terminate() }
@@ -298,7 +298,7 @@ final class MPVProcessEngine: PlaybackEngine {
     // MARK: - commands
 
     func load(url: String, start: String, title: String?) {
-        _ = title   // external mpv window title stays "MacastSwift"; title is used by the embedded engine
+        _ = title   // external mpv window title stays "MacastNext"; title is used by the embedded engine
         let s = start.isEmpty ? "0" : start
         let parsed = URLHeaderParser.parse(url)
         Log.shared.info("\(label) load requested \(url) start=\(s)")

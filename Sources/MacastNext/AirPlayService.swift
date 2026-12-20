@@ -27,10 +27,10 @@ final class AirPlayService {
 
     /// UxPlay's AirPlay-audio metadata text file (-md) and cover-art file (-ca).
     static var metaPath: String {
-        NSHomeDirectory() + "/Library/Application Support/MacastSwift/airplay_meta.txt"
+        NSHomeDirectory() + "/Library/Application Support/MacastNext/airplay_meta.txt"
     }
     static var coverPath: String {
-        NSHomeDirectory() + "/Library/Application Support/MacastSwift/airplay_cover.art"
+        NSHomeDirectory() + "/Library/Application Support/MacastNext/airplay_cover.art"
     }
 
     /// Launch uxplay advertising `name` as the AirPlay receiver name.
@@ -42,7 +42,7 @@ final class AirPlayService {
         }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: bin)
-        let workDir = NSHomeDirectory() + "/Library/Application Support/MacastSwift"
+        let workDir = NSHomeDirectory() + "/Library/Application Support/MacastNext"
         p.currentDirectoryURL = URL(fileURLWithPath: workDir)
         // -n name : AirPlay receiver name   -nh : don't append "@hostname"
         // -vsync no : recommended on macOS (timestamp sync drops frames there)
@@ -67,7 +67,7 @@ final class AirPlayService {
                 var env = ProcessInfo.processInfo.environment
                 env["GST_PLUGIN_SYSTEM_PATH"] = pluginDir
                 if FileManager.default.isExecutableFile(atPath: scanner) { env["GST_PLUGIN_SCANNER"] = scanner }
-                let cacheDir = NSHomeDirectory() + "/Library/Caches/com.zliz.macastswift"
+                let cacheDir = NSHomeDirectory() + "/Library/Caches/com.zliz.macastnext"
                 try? FileManager.default.createDirectory(atPath: cacheDir, withIntermediateDirectories: true)
                 env["GST_REGISTRY"] = cacheDir + "/gst-registry.bin"
                 p.environment = env

@@ -27,7 +27,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     func install() {
         guard statusItem == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.autosaveName = "MacastV2StatusItem"
+        item.autosaveName = "MacastNextStatusItem"
         if let b = item.button {
             b.image = AppIcon.menuBarImage(style: AppModel.shared.settings.menuBarIconStyle)
             b.imagePosition = .imageOnly

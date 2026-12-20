@@ -21,8 +21,8 @@ import urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sim_client as sc  # noqa: E402
 
-LOG_PATH = os.path.expanduser("~/Library/Logs/MacastSwift.log")
-SETTINGS_PATH = os.path.expanduser("~/Library/Application Support/MacastSwift/settings.json")
+LOG_PATH = os.path.expanduser("~/Library/Logs/MacastNext.log")
+SETTINGS_PATH = os.path.expanduser("~/Library/Application Support/MacastNext/settings.json")
 MEDIA = "http://127.0.0.1:18080/test.mp4"
 PASS, FAIL = [], []
 

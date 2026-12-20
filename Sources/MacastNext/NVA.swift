@@ -196,7 +196,7 @@ final class NVAClient: @unchecked Sendable {
     private var counter: UInt32 = 0
     private var cache = Data()
     private var _terminated = false
-    private let cmdQueue = DispatchQueue(label: "MacastSwift.nva.client")
+    private let cmdQueue = DispatchQueue(label: "MacastNext.nva.client")
 
     // playback identity (touched on cmdQueue)
     private var aid = ""

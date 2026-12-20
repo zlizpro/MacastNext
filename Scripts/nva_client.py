@@ -27,7 +27,7 @@ import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 
-LOG_PATH = os.path.expanduser("~/Library/Logs/MacastSwift.log")
+LOG_PATH = os.path.expanduser("~/Library/Logs/MacastNext.log")
 MEDIA = "http://127.0.0.1:18080/test.mp4"
 NVA_NS = "urn:app-bilibili-com:service:NirvanaControl:3"
 # real Bilibili content for the API tests (Never Gonna Give You Up official MV)
@@ -359,7 +359,7 @@ def main():
     check("danmaku xml → ass written", "NVA danmaku: wrote" in log and "macast.ass" in log)
     check("mpv sub-add called", "NVA subtitle file=" in log and "macast.ass" in log)
     try:
-        ass = open(os.path.expanduser("~/Library/Application Support/MacastSwift/macast.ass"), encoding="utf-8").read()
+        ass = open(os.path.expanduser("~/Library/Application Support/MacastNext/macast.ass"), encoding="utf-8").read()
     except OSError:
         ass = ""
     check("ASS file valid ([Script Info] + Dialogue lines)", "[Script Info]" in ass and "Dialogue:" in ass, f"{len(ass)}B")

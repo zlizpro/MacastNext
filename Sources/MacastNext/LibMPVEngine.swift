@@ -17,7 +17,7 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
     private var mpv: OpaquePointer?
     private(set) var renderCtx: OpaquePointer?
     private var eventRunning = false
-    private let eventQueue = DispatchQueue(label: "MacastSwift.libmpv.events")
+    private let eventQueue = DispatchQueue(label: "MacastNext.libmpv.events")
     private var pendingLoad: (url: String, start: String, fields: String?)?
     /// True while a cast photo is shown in the native photo view (mpv is idle).
     private var photoShowing = false
@@ -82,7 +82,7 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
             return
         }
         mpv = h
-        let watchLaterDir = NSHomeDirectory() + "/Library/Application Support/MacastSwift/watch_later"
+        let watchLaterDir = NSHomeDirectory() + "/Library/Application Support/MacastNext/watch_later"
         try? FileManager.default.createDirectory(atPath: watchLaterDir, withIntermediateDirectories: true)
         let opts: [(String, String)] = [
             ("vo", "libmpv"),

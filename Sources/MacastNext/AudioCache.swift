@@ -21,11 +21,11 @@ final class AudioCache {
     private let indexURL: URL
     private let maxFiles = 40
     private var entries: [AudioEntry] = []
-    private let queue = DispatchQueue(label: "MacastSwift.audioCache")
+    private let queue = DispatchQueue(label: "MacastNext.audioCache")
 
     private init() {
         let base = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/MacastSwift", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/MacastNext", isDirectory: true)
         dir = base.appendingPathComponent("audiocache", isDirectory: true)
         indexURL = dir.appendingPathComponent("index.json")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -90,7 +90,7 @@ final class SettingsStore {
 
     private init() {
         let dir = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/MacastSwift", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/MacastNext", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         path = dir.appendingPathComponent("settings.json")
         if let data = try? Data(contentsOf: path),

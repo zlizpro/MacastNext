@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-side SSDP probe for the MacastSwift spike.
+"""Host-side SSDP probe for the MacastNext spike.
 
 Sends an SSDP M-SEARCH and prints only the responses that carry the spike's UUID
 (Macast is usually running too and answers the same M-SEARCH — filter by uuid).
@@ -21,7 +21,7 @@ import urllib.request
 SSDP_ADDR = "239.255.255.250"
 SSDP_PORT = 1900
 DEFAULT_UUID = "7a4e1b2c-3d5f-4a6b-8c9d-0e1f2a3b4c5d"
-SETTINGS_PATH = os.path.expanduser("~/Library/Application Support/MacastSwift/settings.json")
+SETTINGS_PATH = os.path.expanduser("~/Library/Application Support/MacastNext/settings.json")
 
 
 def settings_uuid():
@@ -68,10 +68,10 @@ def main():
             others += 1
 
     print(f"ST={args.st}")
-    print(f"responses: MacastSwift={len(hits)}  others={others}")
+    print(f"responses: MacastNext={len(hits)}  others={others}")
     if not hits:
         print(f"NO MATCH — no response carrying uuid {uuid}")
-        print("check ~/Library/Logs/MacastSwift.log")
+        print("check ~/Library/Logs/MacastNext.log")
         return 1
 
     addr, text = hits[0]

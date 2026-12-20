@@ -11,7 +11,7 @@ swift build -c release
 APP="build/Macast Next.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
-cp ".build/release/MacastSwift" "$APP/Contents/MacOS/MacastSwift"
+cp ".build/release/MacastNext" "$APP/Contents/MacOS/MacastNext"
 cp "Assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 # cast-receiver (Go, Google Cast v2 receiver) — spawned when 协议 → Google Cast is on
@@ -82,11 +82,11 @@ if [[ -f "$LIBMPV_SRC" ]]; then
     codesign --force --sign - "$f" >/dev/null 2>&1 || true
   done
   # main binary: point at @rpath/libmpv.2.dylib + add rpath to Frameworks
-  mpvdep=$(otool -L "$APP/Contents/MacOS/MacastSwift" | awk '/libmpv/{print $1; exit}')
+  mpvdep=$(otool -L "$APP/Contents/MacOS/MacastNext" | awk '/libmpv/{print $1; exit}')
   if [[ -n "$mpvdep" && "$mpvdep" != @* ]]; then
-    install_name_tool -change "$mpvdep" "@rpath/libmpv.2.dylib" "$APP/Contents/MacOS/MacastSwift"
+    install_name_tool -change "$mpvdep" "@rpath/libmpv.2.dylib" "$APP/Contents/MacOS/MacastNext"
   fi
-  install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/MacastSwift" 2>/dev/null || true
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/MacastNext" 2>/dev/null || true
   echo "bundled libmpv + $(ls "$FW" | wc -l | tr -d ' ') dylibs → Frameworks"
 else
   echo "warning: libmpv not found at $LIBMPV_SRC (embedded MPV engine will not load)"
@@ -101,14 +101,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleIdentifier</key><string>com.zliz.macastswift</string>
+    <key>CFBundleIdentifier</key><string>com.zliz.macastnext</string>
     <key>CFBundleName</key><string>Macast Next</string>
     <key>CFBundleDisplayName</key><string>Macast Next</string>
-    <key>CFBundleExecutable</key><string>MacastSwift</string>
+    <key>CFBundleExecutable</key><string>MacastNext</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.3.1</string>
-    <key>CFBundleVersion</key><string>5</string>
+    <key>CFBundleShortVersionString</key><string>0.3.2</string>
+    <key>CFBundleVersion</key><string>6</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
@@ -122,19 +122,20 @@ mkdir -p "$APP/Contents/Resources/zh-Hans.lproj" "$APP/Contents/Resources/en.lpr
 printf 'CFBundleDisplayName = "幕投";\nCFBundleName = "幕投";\n' > "$APP/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"
 printf 'CFBundleDisplayName = "Macast Next";\nCFBundleName = "Macast Next";\n' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
 
-codesign --force --sign - --identifier com.zliz.macastswift "$APP"
+codesign --force --sign - --identifier com.zliz.macastnext "$APP"
 codesign --verify --strict "$APP" && echo "codesign ok"
 echo "built: $APP"
 
 if [[ "${1:-}" == "--run" ]]; then
     # stop any previous instance (old & new bundle names), then launch through LaunchServices
-    pkill -f "Macast Next.app/Contents/MacOS/MacastSwift" 2>/dev/null || true
+    pkill -f "Macast Next.app/Contents/MacOS/MacastNext" 2>/dev/null || true
+    pkill -f "Contents/MacOS/MacastSwift" 2>/dev/null || true      # legacy executable name (≤0.3.1)
     pkill -f "Macast V2.app/Contents/MacOS/MacastSwift" 2>/dev/null || true
     pkill -f "MacastSwift.app/Contents/MacOS/MacastSwift" 2>/dev/null || true
-    pkill -f "macastswift-mpv" 2>/dev/null || true
-    pkill -f "macastswift-iina" 2>/dev/null || true
+    pkill -f "macastnext-mpv" 2>/dev/null || true
+    pkill -f "macastnext-iina" 2>/dev/null || true
     pkill -f "cast-receiver" 2>/dev/null || true
     sleep 0.6
     open "$APP"
-    echo "launched via open: $(pgrep -fl 'Contents/MacOS/MacastSwift' || echo 'NOT RUNNING')"
+    echo "launched via open: $(pgrep -fl 'Contents/MacOS/MacastNext' || echo 'NOT RUNNING')"
 fi
