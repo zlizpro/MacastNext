@@ -20,6 +20,7 @@ final class AppModel: ObservableObject {
     @Published var localSendPort: UInt16 = 0
     @Published var messages: [ReceivedMessage] = []
     @Published var localSendDevices: [LSDevice] = []
+    @Published var fileSendStatus: String?
     @Published var uxplayAvailable = AirPlayService.isAvailable   // optional UxPlay component installed?
     @Published var uxplayInstalling = false
     @Published var uxplayInstallMessage: String?
@@ -598,6 +599,22 @@ final class AppModel: ObservableObject {
         if s.airplayEnabled { startAirPlayIfNeeded() }
         if s.localSendEnabled { startLocalSendIfNeeded() }
 
+        // dev/test hook: MACASTSWIFT_DEBUG=sendfiles:<device alias>:<path> → send a file after discovery
+        if let dbg = ProcessInfo.processInfo.environment["MACASTSWIFT_DEBUG"], dbg.hasPrefix("sendfiles:") {
+            let parts = dbg.components(separatedBy: ":")
+            if parts.count >= 3 {
+                let targetAlias = parts[1]
+                let path = parts[2...].joined(separator: ":")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                    guard let self = self, let dev = self.localSendDevices.first(where: { $0.alias == targetAlias }) else {
+                        Log.shared.info("debug sendfiles: device \(targetAlias) not found (have \(self?.localSendDevices.map { $0.alias } ?? []))")
+                        return
+                    }
+                    self.sendFiles(path.components(separatedBy: ";").map { URL(fileURLWithPath: $0) }, to: dev)
+                }
+            }
+        }
+
         // dev/test hook: MACASTSWIFT_DEBUG=sendmsg:<device alias>:<text> → send a LocalSend message after discovery
         if let dbg = ProcessInfo.processInfo.environment["MACASTSWIFT_DEBUG"], dbg.hasPrefix("sendmsg:") {
             let parts = dbg.components(separatedBy: ":")
@@ -824,6 +841,43 @@ final class AppModel: ObservableObject {
 
     func refreshLocalSendDevices() {
         localSend?.refreshDevices()
+    }
+
+    /// 发送文件给选中的 LocalSend 设备（手机 LocalSend / 另一台幕投）。
+    func sendFiles(_ urls: [URL], to device: LSDevice) {
+        let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard !existing.isEmpty else {
+            fileSendStatus = L.t("文件不存在", "File not found")
+            return
+        }
+        guard let svc = localSend else {
+            fileSendStatus = L.t("文件传送（LocalSend）未开启", "LocalSend is off")
+            return
+        }
+        let names = existing.map { $0.lastPathComponent }
+        fileSendStatus = L.t("正在发送 \(names.count) 个文件…", "Sending \(names.count) file(s)…")
+        Log.shared.info("send files → \(device.alias): \(names.joined(separator: ", "))")
+        svc.sendFiles(existing, to: device, progress: { [weak self] idx, sent, total in
+            let pct = total > 0 ? Int(Double(sent) / Double(total) * 100) : 0
+            let done = min(idx + 1, names.count)
+            self?.fileSendStatus = L.t("发送中 \(done)/\(names.count) · \(pct)%",
+                                       "Sending \(done)/\(names.count) · \(pct)%")
+        }) { [weak self] ok, err in
+            guard let self = self else { return }
+            if ok {
+                self.fileSendStatus = L.t("已发送 \(names.count) 个文件 ✓", "Sent \(names.count) file(s) ✓")
+                Log.shared.info("files sent → \(device.alias): \(names.joined(separator: ", "))")
+                Notifier.notify(title: AppIdentity.name,
+                                body: L.t("已发送 \(names.count) 个文件到 \(device.alias)",
+                                          "Sent \(names.count) file(s) to \(device.alias)"))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                    if self?.fileSendStatus?.contains("已发送") == true { self?.fileSendStatus = nil }
+                }
+            } else {
+                self.fileSendStatus = L.t("发送失败：", "Send failed: ") + err
+                Log.shared.error("files send failed → \(device.alias): \(err)")
+            }
+        }
     }
 
     /// 反向发消息：把文字发给选中的 LocalSend 设备（手机 LocalSend / 简传）。
@@ -1154,10 +1208,10 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.6.0").
+    /// Called on the main queue with the latest release tag (e.g. "v0.7.0").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.0"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.0"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)

@@ -38,6 +38,19 @@ struct MessageListView: View {
         }
     }
 
+    private func pickFiles() {
+        guard let d = selectedDevice else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = L.t("发送", "Send")
+        NSApp.activate(ignoringOtherApps: true)
+        if panel.runModal() == .OK {
+            model.sendFiles(panel.urls, to: d)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if model.messages.isEmpty {
@@ -98,6 +111,16 @@ struct MessageListView: View {
                     Button(L.t("发送", "Send")) { send() }
                         .buttonStyle(.borderedProminent)
                         .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedDevice == nil)
+                }
+                HStack(spacing: 6) {
+                    Button(L.t("发送文件…", "Send files…")) { pickFiles() }
+                        .disabled(selectedDevice == nil)
+                    if let st = model.fileSendStatus, !st.isEmpty {
+                        Text(st).font(.caption)
+                            .foregroundStyle(st.contains("失败") || st.contains("off") ? .orange : .secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
                 if let e = sendError, !e.isEmpty {
                     Text(e).font(.caption).foregroundStyle(.orange)

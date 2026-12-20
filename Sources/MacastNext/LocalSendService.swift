@@ -270,6 +270,32 @@ final class LocalSendService {
         }
     }
 
+    /// Progress reporting for a file upload task.
+    final class UploadProgressDelegate: NSObject, URLSessionTaskDelegate {
+        var onProgress: ((Int64, Int64) -> Void)?
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+                        totalBytesExpectedToSend: Int64) {
+            onProgress?(totalBytesSent, totalBytesExpectedToSend)
+        }
+    }
+
+    private static func mimeType(for url: URL) -> String {
+        let ext = url.pathExtension.lowercased()
+        let map: [String: String] = [
+            "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif",
+            "heic": "image/heic", "heif": "image/heif", "webp": "image/webp", "tiff": "image/tiff",
+            "mp4": "video/mp4", "mov": "video/quicktime", "m4v": "video/x-m4v", "mkv": "video/x-matroska",
+            "mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "flac": "audio/flac", "aac": "audio/aac",
+            "pdf": "application/pdf", "zip": "application/zip", "gz": "application/gzip",
+            "txt": "text/plain", "md": "text/markdown", "csv": "text/csv", "html": "text/html", "json": "application/json",
+            "doc": "application/msword", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "xls": "application/vnd.ms-excel", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "ppt": "application/vnd.ms-powerpoint", "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ]
+        return map[ext] ?? "application/octet-stream"
+    }
+
     // MARK: - Devices (discovered peers)
 
     private func registerDevice(info: [String: Any], ip: String) {
@@ -368,6 +394,126 @@ final class LocalSendService {
             default:
                 DispatchQueue.main.async { completion(false, "HTTP \(code)") }
             }
+        }.resume()
+    }
+
+    /// Send local files to a peer (prepare-upload → per-file upload, streamed from disk).
+    /// `progress(completedCount, bytesSent, bytesTotal)` and `completion` are delivered on the main queue.
+    func sendFiles(_ urls: [URL], to device: LSDevice,
+                   progress: @escaping (Int, Int64, Int64) -> Void,
+                   completion: @escaping (Bool, String) -> Void) {
+        guard !urls.isEmpty else {
+            DispatchQueue.main.async { completion(false, "") }
+            return
+        }
+        guard let prepURL = URL(string: "\(device.proto)://\(device.ip):\(device.port)/api/localsend/v2/prepare-upload") else {
+            DispatchQueue.main.async { completion(false, "bad url") }
+            return
+        }
+        var files: [String: Any] = [:]
+        var entries: [(id: String, url: URL, size: Int64)] = []
+        for u in urls {
+            var sz: Int64 = 0
+            if let attrs = try? FileManager.default.attributesOfItem(atPath: u.path),
+               let n = attrs[.size] as? Int64 { sz = n }
+            let id = UUID().uuidString
+            entries.append((id, u, sz))
+            files[id] = ["id": id, "fileName": u.lastPathComponent, "size": sz,
+                         "fileType": Self.mimeType(for: u)] as [String: Any]
+        }
+        let body: [String: Any] = ["info": deviceInfo(announce: nil), "files": files]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
+            DispatchQueue.main.async { completion(false, "encode failed") }
+            return
+        }
+        var req = URLRequest(url: prepURL)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 10
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = bodyData
+        let session = URLSession(configuration: .ephemeral, delegate: Self.tlsDelegate, delegateQueue: nil)
+        session.dataTask(with: req) { data, resp, err in
+            session.finishTasksAndInvalidate()
+            if let err = err {
+                DispatchQueue.main.async { completion(false, err.localizedDescription) }
+                return
+            }
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            Log.shared.info("LocalSend: send \(entries.count) file(s) to \(device.alias) \(device.ip):\(device.port) (\(device.proto)) prepare → HTTP \(code)")
+            switch code {
+            case 401:
+                DispatchQueue.main.async { completion(false, L.t("对方开启了 PIN 验证", "Receiver requires a PIN")) }
+                return
+            case 403:
+                DispatchQueue.main.async { completion(false, L.t("对方拒收", "Rejected by receiver")) }
+                return
+            case 200:
+                break
+            case 204:
+                DispatchQueue.main.async { completion(true, "") }
+                return
+            default:
+                DispatchQueue.main.async { completion(false, "HTTP \(code)") }
+                return
+            }
+            guard let d = data,
+                  let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let sid = obj["sessionId"] as? String,
+                  let tokens = obj["files"] as? [String: String] else {
+                DispatchQueue.main.async { completion(false, "bad prepare response") }
+                return
+            }
+            let total = entries.reduce(Int64(0)) { $0 + $1.size }
+            let dec = UploadProgressDelegate()
+            let upSession = URLSession(configuration: .ephemeral, delegate: dec, delegateQueue: nil)
+            var sentBase: Int64 = 0
+            var idx = 0
+            func runNext() {
+                if idx >= entries.count {
+                    upSession.finishTasksAndInvalidate()
+                    Log.shared.info("LocalSend: sent \(entries.count) file(s) to \(device.alias) ok")
+                    DispatchQueue.main.async { completion(true, "") }
+                    return
+                }
+                let e = entries[idx]
+                guard let tok = tokens[e.id],
+                      let upURL = URL(string: "\(device.proto)://\(device.ip):\(device.port)/api/localsend/v2/upload?sessionId=\(sid)&fileId=\(e.id)&token=\(tok)") else {
+                    idx += 1
+                    runNext()
+                    return
+                }
+                var ureq = URLRequest(url: upURL)
+                ureq.httpMethod = "POST"
+                ureq.timeoutInterval = 600
+                ureq.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+                let base = sentBase
+                let cur = idx
+                dec.onProgress = { sent, _ in
+                    DispatchQueue.main.async { progress(cur, base + sent, total) }
+                }
+                let task = upSession.uploadTask(with: ureq, fromFile: e.url) { _, r2, e2 in
+                    dec.onProgress = nil
+                    if let e2 = e2 {
+                        upSession.finishTasksAndInvalidate()
+                        DispatchQueue.main.async { completion(false, e2.localizedDescription) }
+                        return
+                    }
+                    let c2 = (r2 as? HTTPURLResponse)?.statusCode ?? 0
+                    if c2 != 200 {
+                        Log.shared.info("LocalSend: upload \(e.url.lastPathComponent) → HTTP \(c2)")
+                        upSession.finishTasksAndInvalidate()
+                        DispatchQueue.main.async { completion(false, L.t("对方拒收（HTTP ", "HTTP ") + "\(c2)）") }
+                        return
+                    }
+                    Log.shared.info("LocalSend: uploaded \(e.url.lastPathComponent) (\(e.size) B) to \(device.alias)")
+                    sentBase += e.size
+                    idx += 1
+                    DispatchQueue.main.async { progress(idx, sentBase, total) }
+                    runNext()
+                }
+                task.resume()
+            }
+            runNext()
         }.resume()
     }
 
