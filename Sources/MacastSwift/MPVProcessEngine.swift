@@ -124,7 +124,12 @@ final class MPVProcessEngine: PlaybackEngine {
         switch st.playerWindowSize {
         case "small": args.append("--autofit=\(Int(640 * hdpi))x\(Int(360 * hdpi))")
         case "large": args.append("--autofit=\(Int(1280 * hdpi))x\(Int(720 * hdpi))")
-        case "auto": args.append("--autofit-larger=90%")
+        case "auto":
+            // mpv evaluates --autofit-larger percentages in backing pixels: on a 2x display "90%"
+            // is 1.8× the screen in points, so tall photos overflowed the screen. Pass explicit
+            // backing-pixel dims equal to 90% of the screen's visible frame.
+            let vf = NSScreen.main?.visibleFrame ?? NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+            args.append("--autofit-larger=\(Int(vf.width * 0.9 * hdpi))x\(Int(vf.height * 0.9 * hdpi))")
         case "fullscreen": args.append("--fullscreen")
         default: args.append("--autofit=\(Int(960 * hdpi))x\(Int(540 * hdpi))")
         }
