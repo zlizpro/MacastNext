@@ -92,6 +92,9 @@ else
   echo "warning: libmpv not found at $LIBMPV_SRC (embedded MPV engine will not load)"
 fi
 
+# AirPlay sidecar: uxplay + trimmed GStreamer runtime → Resources/{bin,gstreamer-1.0} + Frameworks
+/usr/bin/python3 Scripts/bundle_uxplay.py "$APP" || echo "warning: uxplay bundling skipped"
+
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

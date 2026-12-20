@@ -39,6 +39,21 @@ final class AirPlayService {
         // -n name : AirPlay receiver name   -nh : don't append "@hostname"
         // -vsync no : recommended on macOS (timestamp sync drops frames there)
         p.arguments = ["-n", name, "-nh", "-vsync", "no"]
+        // bundled runtime (Resources/gstreamer-1.0 + Resources/bin/gst-plugin-scanner):
+        // point GStreamer at our own plugins + scanner, and keep its registry in a writable cache
+        if let resPath = Bundle.main.resourceURL?.path, bin.hasPrefix(resPath) {
+            let pluginDir = resPath + "/gstreamer-1.0"
+            let scanner = resPath + "/bin/gst-plugin-scanner"
+            if FileManager.default.fileExists(atPath: pluginDir) {
+                var env = ProcessInfo.processInfo.environment
+                env["GST_PLUGIN_SYSTEM_PATH"] = pluginDir
+                if FileManager.default.isExecutableFile(atPath: scanner) { env["GST_PLUGIN_SCANNER"] = scanner }
+                let cacheDir = NSHomeDirectory() + "/Library/Caches/com.zliz.macastswift"
+                try? FileManager.default.createDirectory(atPath: cacheDir, withIntermediateDirectories: true)
+                env["GST_REGISTRY"] = cacheDir + "/gst-registry.bin"
+                p.environment = env
+            }
+        }
         let logPath = NSHomeDirectory() + "/Library/Logs/uxplay.log"
         FileManager.default.createFile(atPath: logPath, contents: nil)
         if let fh = FileHandle(forWritingAtPath: logPath) {
