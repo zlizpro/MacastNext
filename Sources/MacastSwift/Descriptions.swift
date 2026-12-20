@@ -15,10 +15,10 @@ enum DeviceXML {
         let n = escape(name)
         // NVA (哔哩必连): Bilibili TV expects Bilibili-branded header fields + the NirvanaControl
         // service in the description (mirrors Macast NVAHandler.build_description).
-        let manufacturer = nva ? "Bilibili Inc." : "Macast V2"
+        let manufacturer = nva ? "Bilibili Inc." : "Macast Next"
         let manufacturerURL = nva ? "https://bilibili.com/" : "https://github.com/zlizpro"
-        let modelDescription = nva ? "云视听小电视" : "Macast V2 DLNA MediaRenderer"
-        let modelName = nva ? "Macast" : "Macast V2"
+        let modelDescription = nva ? "云视听小电视" : "Macast Next DLNA MediaRenderer"
+        let modelName = nva ? "Macast" : "Macast Next"
         let modelURL = nva ? "https://app.bilibili.com/" : "https://github.com/xfangfang/Macast"
         let serial = nva ? "1024" : "1"
         let nvaHeader = nva ? """
@@ -50,7 +50,7 @@ enum DeviceXML {
             <manufacturerURL>\(manufacturerURL)</manufacturerURL>
             <modelDescription>\(modelDescription)</modelDescription>
             <modelName>\(modelName)</modelName>
-            <modelNumber>0.2.1</modelNumber>
+            <modelNumber>0.3.0</modelNumber>
             <modelURL>\(modelURL)</modelURL>
             <serialNumber>\(serial)</serialNumber>\(nvaHeader)
             <UDN>uuid:\(escape(uuid))</UDN>

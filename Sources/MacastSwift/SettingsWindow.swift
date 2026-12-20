@@ -16,7 +16,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 520),
                              styleMask: [.titled, .closable, .miniaturizable],
                              backing: .buffered, defer: false)
-            w.title = L.t("Macast V2 设置", "Macast V2 Settings")
+            w.title = L.t("\(AppIdentity.zhName) 设置", "\(AppIdentity.enName) Settings")
             w.contentViewController = hosting
             w.isReleasedWhenClosed = false
             w.setContentSize(NSSize(width: 620, height: 520))

@@ -1,4 +1,4 @@
-# Macast V2
+# 幕投（Macast Next）
 
 原生 Swift 编写的 macOS 菜单栏 **DLNA / Google Cast 投屏接收端**：把手机、平板上的视频、音乐、图片投到 Mac 上播放。它是 [Macast](https://github.com/xfangfang/Macast) 的 Swift 重写版——纯 Swift（仅依赖 Foundation / Darwin），内置 libmpv 播放。
 
@@ -16,18 +16,18 @@
 
 ## 下载与安装
 
-从 [Releases](https://github.com/zlizpro/MacastSwift/releases/latest) 下载最新的 `MacastV2-<版本>-macOS-arm64.zip` 或 `.dmg`。
+从 [Releases](https://github.com/zlizpro/MacastSwift/releases/latest) 下载最新的 `MacastNext-<版本>-macOS-arm64.zip` 或 `.dmg`。
 
 - 要求：**Apple Silicon · macOS 14 及以上**
-- 安装：解压 zip 或打开 dmg，把 **Macast V2.app** 拖进「应用程序」，启动后在菜单栏看到图标即可
+- 安装：解压 zip 或打开 dmg，把 **Macast Next.app**（中文系统下显示为「幕投」）拖进「应用程序」，启动后在菜单栏看到图标即可
 - 签名说明：当前为 ad-hoc 签名（未经 Apple 公证）。若首次打开提示「无法验证开发者」，请 **右键 → 打开**，或执行：
   ```bash
-  xattr -dr com.apple.quarantine "/Applications/Macast V2.app"
+  xattr -dr com.apple.quarantine "/Applications/Macast Next.app"
   ```
 
 ## 使用
 
-- **手机投屏**：手机与 Mac 连同一个 Wi-Fi，在视频 / 图库 App 的投屏列表里选 `Macast V2(你的 Mac)`
+- **手机投屏**：手机与 Mac 连同一个 Wi-Fi，在视频 / 图库 App 的投屏列表里选 `幕投(你的 Mac)`（英文界面为 `Macast Next(你的 Mac)`）
 - **直播**：设置 → 直播 里编辑 M3U8 频道表并保存（每行 `#EXTINF:-1,频道名`，下一行写播放地址）；把「播放器」设为「直播列表」，在菜单栏面板的「直播频道」下拉里选频道
 - **照片轮播**：投几张照片后，在播放窗底部（或菜单栏面板）点「上一张 / 下一张 / 自动轮播」，间隔在 设置 → 播放 → 图片轮播间隔 调整
 - **设置与数据**：菜单栏图标 → 设置；数据目录 `~/Library/Application Support/MacastSwift/`，日志 `~/Library/Logs/MacastSwift.log`
@@ -38,7 +38,7 @@
 要求：macOS 14+、Swift 6 工具链（Xcode 16+）、Homebrew 安装的 `mpv`（提供 libmpv）。
 
 ```bash
-./Scripts/make_app.sh          # 构建 build/Macast V2.app
+./Scripts/make_app.sh          # 构建 build/Macast Next.app
 ./Scripts/make_app.sh --run    # 构建并启动
 ```
 
@@ -46,6 +46,7 @@
 
 ## 更新日志
 
+- **0.3.0**：更名为 **幕投 / Macast Next**（中文显示「幕投」、英文显示「Macast Next」）；直播频道常驻菜单栏面板，不再占用「播放器」选项；直播流失败自动重试一次；关闭播放窗后重选同一频道可重新打开
 - **0.2.1**：修复手机断开后再次投播无反应（HTTP keep-alive）、修复重投同一张照片不显示
 - **0.2.0**：首个正式版（2026-12-20）
 
@@ -53,4 +54,4 @@
 
 [GPLv3](LICENSE)。
 
-Macast V2 是 [Macast](https://github.com/xfangfang/Macast)（xfangfang，GPLv3）的 Swift 重写；播放基于 [mpv](https://mpv.io/)；Google Cast 接收使用 Macast 的 `cast-receiver`。DLNA / UPnP 的描述文件按规范 clean-room 编写。
+幕投（Macast Next）是 [Macast](https://github.com/xfangfang/Macast)（xfangfang，GPLv3）的 Swift 重写；播放基于 [mpv](https://mpv.io/)；Google Cast 接收使用 Macast 的 `cast-receiver`。DLNA / UPnP 的描述文件按规范 clean-room 编写。

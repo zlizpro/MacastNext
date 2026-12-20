@@ -114,7 +114,7 @@ final class MPVProcessEngine: PlaybackEngine {
             "--geometry=\(pos.0)%:\(pos.1)%",
             "--on-all-workspaces",
             "--macos-app-activation-policy=accessory",
-            "--title=Macast V2",
+            "--title=\(AppIdentity.name)",
         ]
         // Same boxes as the embedded window (640×360 / 960×540 / 1280×720, auto → 90%).
         // mpv's --autofit pixel values behave as backing pixels here: on a 2x display the box

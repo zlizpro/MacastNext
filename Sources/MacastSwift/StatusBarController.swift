@@ -31,7 +31,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         if let b = item.button {
             b.image = AppIcon.menuBarImage(style: AppModel.shared.settings.menuBarIconStyle)
             b.imagePosition = .imageOnly
-            b.toolTip = "Macast V2"
+            b.toolTip = AppIdentity.name
             b.target = self
             b.action = #selector(togglePopover(_:))
         }

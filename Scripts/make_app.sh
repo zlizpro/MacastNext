@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 
 swift build -c release
 
-APP="build/Macast V2.app"
+APP="build/Macast Next.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp ".build/release/MacastSwift" "$APP/Contents/MacOS/MacastSwift"
@@ -99,13 +99,13 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <dict>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleIdentifier</key><string>com.zliz.macastswift</string>
-    <key>CFBundleName</key><string>Macast V2</string>
-    <key>CFBundleDisplayName</key><string>Macast V2</string>
+    <key>CFBundleName</key><string>Macast Next</string>
+    <key>CFBundleDisplayName</key><string>Macast Next</string>
     <key>CFBundleExecutable</key><string>MacastSwift</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.2.1</string>
-    <key>CFBundleVersion</key><string>3</string>
+    <key>CFBundleShortVersionString</key><string>0.3.0</string>
+    <key>CFBundleVersion</key><string>4</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
@@ -114,12 +114,18 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
+# localized display name: 幕投 on Chinese systems, Macast Next otherwise
+mkdir -p "$APP/Contents/Resources/zh-Hans.lproj" "$APP/Contents/Resources/en.lproj"
+printf 'CFBundleDisplayName = "幕投";\nCFBundleName = "幕投";\n' > "$APP/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"
+printf 'CFBundleDisplayName = "Macast Next";\nCFBundleName = "Macast Next";\n' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
+
 codesign --force --sign - --identifier com.zliz.macastswift "$APP"
 codesign --verify --strict "$APP" && echo "codesign ok"
 echo "built: $APP"
 
 if [[ "${1:-}" == "--run" ]]; then
     # stop any previous instance (old & new bundle names), then launch through LaunchServices
+    pkill -f "Macast Next.app/Contents/MacOS/MacastSwift" 2>/dev/null || true
     pkill -f "Macast V2.app/Contents/MacOS/MacastSwift" 2>/dev/null || true
     pkill -f "MacastSwift.app/Contents/MacOS/MacastSwift" 2>/dev/null || true
     pkill -f "macastswift-mpv" 2>/dev/null || true

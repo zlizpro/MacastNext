@@ -1,7 +1,7 @@
 import Foundation
 import AppKit
 
-/// Headless mode (`Macast V2 --cli`), the equivalent of Macast's `macast-cli`:
+/// Headless mode (`幕投 --cli`), the equivalent of Macast's `macast-cli`:
 /// runs the HTTP/SSDP/DLNA/NVA services + playback engine without the menu bar app.
 enum CLIRunner {
     static var signalSources: [DispatchSourceSignal] = []
@@ -17,7 +17,7 @@ enum CLIRunner {
             src.setEventHandler {
                 Log.shared.info("CLI signal \(sig) → cleanup & exit")
                 MainActor.assumeIsolated { AppModel.shared.stopSync() }
-                print("\nMacast V2 CLI stopped")
+                print("\n\(AppIdentity.name) CLI stopped")
                 exit(0)
             }
             src.resume()
@@ -32,9 +32,9 @@ enum CLIRunner {
     }
 
     private static func printVersionBanner() {
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.1"
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
         let s = SettingsStore.shared.settings
-        print("Macast V2 \(v) — headless (--cli)")
+        print("\(AppIdentity.name) \(v) — headless (--cli)")
         print("settings: \(SettingsStore.shared.path.path)")
         print("name: \(s.friendlyName) · player: \(s.player) · port: \(s.port == 0 ? "auto" : String(s.port)) · NVA: \(s.nvaEnabled) · Cast: \(s.castEnabled)")
         print("Ctrl+C to stop")

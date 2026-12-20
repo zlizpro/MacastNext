@@ -1,13 +1,13 @@
 import Foundation
 import AppKit
 
-// Entry point: `Macast V2 --cli` runs headless (like Macast's `macast-cli`), otherwise the
+// Entry point: `幕投 --cli` runs headless (like Macast's `macast-cli`), otherwise the
 // SwiftUI menu bar app starts.
 let cliArgs = CommandLine.arguments
 
 func printVersion() {
-    let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.1"
-    print("Macast V2 \(v)")
+    let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
+    print("\(AppIdentity.name) \(v)")
 }
 
 if cliArgs.contains("--version") || cliArgs.contains("-v") {
@@ -16,12 +16,12 @@ if cliArgs.contains("--version") || cliArgs.contains("-v") {
 }
 if cliArgs.contains("--help") || cliArgs.contains("-h") {
     print("""
-    Macast V2 — DLNA / NVA（哔哩必连）/ Google Cast 投屏接收
+    \(AppIdentity.name) — DLNA / NVA（哔哩必连）/ Google Cast 投屏接收
 
     Usage:
-      Macast V2                 launch the menu bar app (default)
-      Macast V2 --cli           headless service, no menu bar icon / settings window (Ctrl+C to stop)
-      Macast V2 --version
+      \(AppIdentity.name)                launch the menu bar app (default)
+      \(AppIdentity.name) --cli          headless service, no menu bar icon / settings window (Ctrl+C to stop)
+      \(AppIdentity.name) --version
     """)
     exit(0)
 }

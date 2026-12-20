@@ -228,7 +228,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate {
         let win = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                            styleMask: [.titled, .closable, .resizable, .miniaturizable],
                            backing: .buffered, defer: false)
-        win.title = "Macast V2"
+        win.title = AppIdentity.name
         win.backgroundColor = .black
         win.isReleasedWhenClosed = false
         win.minSize = PlayerWindowController.minWindowSize

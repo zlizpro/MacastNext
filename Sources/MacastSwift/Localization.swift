@@ -19,3 +19,10 @@ enum L {
         current == "zh" ? zh : en
     }
 }
+
+/// App display name: English "Macast Next", Chinese "幕投" (follows the UI language).
+enum AppIdentity {
+    static let zhName = "幕投"
+    static let enName = "Macast Next"
+    static var name: String { L.t(zhName, enName) }
+}

@@ -39,12 +39,20 @@ final class AppModel: ObservableObject {
     private init() {
         settings = store.settings
         friendlyName = store.settings.friendlyName
-        // legacy: 0.2.0/0.2.1 had a "live" player kind (直播列表). 直播 is now a standalone
+        // legacy: 0.2.0/0.3.0 had a "live" player kind (直播列表). 直播 is now a standalone
         // channel picker that plays through the configured player — migrate "live" → mpv.
         if store.settings.player == "live" {
             store.update { $0.player = PlayerKind.mpv.rawValue }
         }
         playerKind = PlayerKind(rawValue: store.settings.player) ?? .mpv
+        // legacy friendlyName prefix "Macast V2(…)" → the new app name
+        if store.settings.friendlyName.hasPrefix("Macast V2(") {
+            let rest = store.settings.friendlyName.dropFirst("Macast V2".count)
+            let migrated = AppIdentity.name + rest     // read before the exclusive store.update
+            store.update { $0.friendlyName = migrated }
+            settings = store.settings
+            friendlyName = store.settings.friendlyName
+        }
         liveChannels = LivePlaylist.loadChannels()
         Log.shared.info("live channels loaded: \(liveChannels.count)")
     }
@@ -69,7 +77,7 @@ final class AppModel: ObservableObject {
     private func wireEngine(_ engine: PlaybackEngine, core: DLNACore) {
         engine.onEvent = { ev in
             if case .error(let message) = ev {
-                Notifier.notify(title: "Macast V2", body: message)
+                Notifier.notify(title: AppIdentity.name, body: message)
                 Task { @MainActor in AppModel.shared.retryLiveIfNeeded() }
             }
             Task { await core.ingest(ev) }
@@ -220,7 +228,7 @@ final class AppModel: ObservableObject {
     func start() {
         guard !isRunning else { return }
         let s = store.settings
-        let serverHeader = "Darwin/\(ProcessInfo.processInfo.operatingSystemVersionString) UPnP/1.0 MacastV2/0.2"
+        let serverHeader = "Darwin/\(ProcessInfo.processInfo.operatingSystemVersionString) UPnP/1.0 MacastNext/0.3"
 
         let gena = GENAEventPump()
         let engine = makeEngine()
@@ -269,12 +277,12 @@ final class AppModel: ObservableObject {
                 store.update { $0.port = http.port }
                 settings = store.settings
                 Log.shared.info("port changed \(s.port) → \(http.port) (saved)")
-                Notifier.notify(title: "Macast V2",
+                Notifier.notify(title: AppIdentity.name,
                                 body: L.t("端口 \(s.port) 被占用，已改用 \(http.port)", "Port \(s.port) is busy — switched to \(http.port)"))
             } else {
                 Log.shared.error("HTTP server failed: \(error)")
                 addressText = L.t("启动失败: ", "Failed to start: ") + "\(error)"
-                Notifier.notify(title: "Macast V2", body: L.t("服务启动失败: ", "Failed to start: ") + "\(error)")
+                Notifier.notify(title: AppIdentity.name, body: L.t("服务启动失败: ", "Failed to start: ") + "\(error)")
                 return
             }
         }
@@ -377,7 +385,7 @@ final class AppModel: ObservableObject {
                 } else if cmd == "notifytest" {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                         Log.shared.info("debug: notifytest")
-                        Notifier.notify(title: "Macast V2", body: L.t("测试通知：投屏服务运行中", "Test notification: casting service is running"))
+                        Notifier.notify(title: AppIdentity.name, body: L.t("测试通知：投屏服务运行中", "Test notification: casting service is running"))
                     }
                 }
             }
@@ -639,7 +647,7 @@ final class AppModel: ObservableObject {
         // (api.github.com is rate-limited on shared IPs, so it is only the fallback)
         let relURL = URL(string: "https://github.com/zlizpro/MacastSwift/releases/latest")!
         var req = URLRequest(url: relURL)
-        req.setValue("MacastV2", forHTTPHeaderField: "User-Agent")
+        req.setValue("MacastNext", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 8
         URLSession.shared.dataTask(with: req) { [weak self] _, resp, err in
             if err == nil, let final = resp?.url?.absoluteString,
@@ -652,7 +660,7 @@ final class AppModel: ObservableObject {
             }
             let url = URL(string: "https://api.github.com/repos/zlizpro/MacastSwift/releases/latest")!
             var req2 = URLRequest(url: url)
-            req2.setValue("MacastV2", forHTTPHeaderField: "User-Agent")
+            req2.setValue("MacastNext", forHTTPHeaderField: "User-Agent")
             req2.timeoutInterval = 8
             URLSession.shared.dataTask(with: req2) { [weak self] data, _, err2 in
                 if let data = data,
@@ -671,14 +679,14 @@ final class AppModel: ObservableObject {
         }.resume()
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.2.1").
+    /// Called on the main queue with the latest release tag (e.g. "v0.3.0").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.1"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
         let msg = latest == cur ? L.t("已是最新版本", "Already up to date")
             : L.t("发现新版本 \(latest)", "New version available: \(latest)")
         if latest != cur {
-            Notifier.notify(title: "Macast V2", body: L.t("发现新版本 \(latest)（当前 \(cur)）", "New version \(latest) available (current \(cur))"))
+            Notifier.notify(title: AppIdentity.name, body: L.t("发现新版本 \(latest)（当前 \(cur)）", "New version \(latest) available (current \(cur))"))
         }
         updateChecking = false
         updateStatus = msg

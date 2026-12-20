@@ -8,7 +8,7 @@ import Foundation
 ///   POST /   save-launch-param=<json> → {"code":0,"message":"success"} | {"code":1,...}
 enum WebAdmin {
     static var version: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.2.1"
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.3.0"
     }
 
     // MARK: - helpers
@@ -71,8 +71,8 @@ enum WebAdmin {
 
         default:
             return jsonResponse([
-                "api?query=log": "get logs of Macast V2",
-                "api?query=launch-param": "get settings of Macast V2",
+                "api?query=log": "get logs of 幕投",
+                "api?query=launch-param": "get settings of 幕投",
                 "api?query=plugin-info": "built-in players / protocols",
             ])
         }
@@ -82,14 +82,14 @@ enum WebAdmin {
     /// loader, so this reports the native capabilities instead).
     static func pluginInfo() -> [[String: Any]] {
         [
-            ["type": "renderer", "title": "内嵌 MPV (libmpv)", "desc": "内嵌 libmpv + 自绘 HUD 播放窗", "author": "Macast V2", "version": version, "platform": "darwin"],
-            ["type": "renderer", "title": "外部 mpv", "desc": "系统 mpv 子进程 + IPC", "author": "Macast V2", "version": version, "platform": "darwin"],
-            ["type": "renderer", "title": "IINA", "desc": "iina-cli + mpv IPC", "author": "Macast V2", "version": version, "platform": "darwin"],
-            ["type": "renderer", "title": "浏览器", "desc": "系统默认浏览器打开（可选复制链接）", "author": "Macast V2", "version": version, "platform": "darwin"],
-            ["type": "renderer", "title": "直播列表", "desc": "M3U8 直播频道列表", "author": "Macast V2", "version": version, "platform": "darwin"],
-            ["type": "protocol", "title": "DLNA", "desc": "UPnP/DLNA MediaRenderer (AVTransport/RenderingControl/ConnectionManager)", "author": "Macast V2", "version": version, "platform": "darwin"],
-            ["type": "protocol", "title": "NVA 哔哩必连", "desc": "云视听小电视 NirvanaControl 协议 + 弹幕", "author": "Macast V2", "version": version, "platform": "darwin"],
-            ["type": "protocol", "title": "Google Cast", "desc": "外挂 cast-receiver (v2)", "author": "Macast V2", "version": version, "platform": "darwin"],
+            ["type": "renderer", "title": "内嵌 MPV (libmpv)", "desc": "内嵌 libmpv + 自绘 HUD 播放窗", "author": "幕投", "version": version, "platform": "darwin"],
+            ["type": "renderer", "title": "外部 mpv", "desc": "系统 mpv 子进程 + IPC", "author": "幕投", "version": version, "platform": "darwin"],
+            ["type": "renderer", "title": "IINA", "desc": "iina-cli + mpv IPC", "author": "幕投", "version": version, "platform": "darwin"],
+            ["type": "renderer", "title": "浏览器", "desc": "系统默认浏览器打开（可选复制链接）", "author": "幕投", "version": version, "platform": "darwin"],
+            ["type": "renderer", "title": "直播列表", "desc": "M3U8 直播频道列表", "author": "幕投", "version": version, "platform": "darwin"],
+            ["type": "protocol", "title": "DLNA", "desc": "UPnP/DLNA MediaRenderer (AVTransport/RenderingControl/ConnectionManager)", "author": "幕投", "version": version, "platform": "darwin"],
+            ["type": "protocol", "title": "NVA 哔哩必连", "desc": "云视听小电视 NirvanaControl 协议 + 弹幕", "author": "幕投", "version": version, "platform": "darwin"],
+            ["type": "protocol", "title": "Google Cast", "desc": "外挂 cast-receiver (v2)", "author": "幕投", "version": version, "platform": "darwin"],
         ]
     }
 
@@ -103,7 +103,7 @@ enum WebAdmin {
     <!doctype html>
     <html lang="zh-CN"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Macast V2 · 高级设置</title>
+    <title>幕投 · 高级设置</title>
     <style>
       body{font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;max-width:860px;margin:24px auto;padding:0 16px;color:#222}
       h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:26px 0 8px}
@@ -128,7 +128,7 @@ enum WebAdmin {
         hr{border-top-color:#2a2a2a}
       }
     </style></head><body>
-    <h1>Macast V2 <span class="sub">高级设置 · v<span id="ver">–</span></span></h1>
+    <h1>幕投 <span class="sub">高级设置 · v<span id="ver">–</span></span></h1>
     <div class="sub">DLNA / NVA（哔哩必连）/ Google Cast 投屏接收 · <span id="host"></span></div>
     <hr>
     <h2>配置（JSON，等同 settings.json）</h2>
@@ -147,7 +147,7 @@ enum WebAdmin {
     <hr>
     <h2>FAQ</h2>
     <ul class="faq">
-      <li><b>怎么用？</b> 打开 Macast V2，菜单栏出现图标；手机/电视上的投屏按钮选择本机设备即可（DLNA、云视听小电视、Google Cast）。</li>
+      <li><b>怎么用？</b> 打开 幕投，菜单栏出现图标；手机/电视上的投屏按钮选择本机设备即可（DLNA、云视听小电视、Google Cast）。</li>
       <li><b>找不到设备？</b> 确认手机与电脑在同一 Wi-Fi；路由器关闭 AP 隔离；检查 macOS 防火墙是否拦截；有线+无线混用时可在 <code>blockedInterfaces</code> 里屏蔽多余网卡（如 <code>["en1"]</code>，<code>ifconfig</code> 可查网卡名）。</li>
       <li><b>改完配置没生效？</b> 这个页面保存后会自动重启服务；修改 <code>port</code> 若端口被占用会自动换一个空闲端口并写回。</li>
       <li><b>配置文件在哪？</b> <code>~/Library/Application Support/MacastSwift/settings.json</code>；直播列表 <code>live.m3u8</code> 同目录；日志 <code>~/Library/Logs/MacastSwift.log</code>。</li>

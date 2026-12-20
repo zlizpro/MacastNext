@@ -17,7 +17,7 @@ enum PlayerKind: String, Codable, CaseIterable, Sendable {
 }
 
 struct AppSettings: Codable, Sendable {
-    var friendlyName: String = "Macast V2(\(Host.current().localizedName ?? "Mac"))"
+    var friendlyName: String = "\((Locale.preferredLanguages.first ?? "en").hasPrefix("zh") ? "幕投" : "Macast Next")(\(Host.current().localizedName ?? "Mac"))"
     var uuid: String = UUID().uuidString.lowercased()
     var port: UInt16 = 0          // 0 = system-assigned (auto)
     var defaultVolume: Int = 100

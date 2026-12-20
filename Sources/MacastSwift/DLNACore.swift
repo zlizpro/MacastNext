@@ -61,7 +61,7 @@ actor DLNACore {
             state.currentURIMetaData = meta
             state.currentTrackURI = uri
             state.currentTrackMetaData = meta
-            state.currentTrackTitle = extractTitle(from: meta) ?? "Macast V2"
+            state.currentTrackTitle = extractTitle(from: meta) ?? AppIdentity.name
             state.relativeTimePosition = "00:00:00"
             state.absoluteTimePosition = "00:00:00"
             state.currentMediaDuration = "00:00:00"
