@@ -5,7 +5,6 @@ enum PlayerKind: String, Codable, CaseIterable, Sendable {
     case mpv        // 外部 mpv 子进程
     case iina       // IINA（iina-cli + mpv IPC）
     case browser    // 系统默认浏览器
-    case live       // 直播列表（mpv + 频道列表）
 
     var title: String {
         switch self {
@@ -13,7 +12,6 @@ enum PlayerKind: String, Codable, CaseIterable, Sendable {
         case .mpv: return L.t("外部 mpv", "External mpv")
         case .iina: return "IINA"
         case .browser: return L.t("浏览器", "Browser")
-        case .live: return L.t("直播列表", "Live channels")
         }
     }
 }

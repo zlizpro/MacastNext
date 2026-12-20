@@ -72,25 +72,23 @@ struct MenuBarView: View {
                     .frame(width: 150)
                 }
 
-                if model.playerKind == .live {
-                    if model.liveChannels.isEmpty {
-                        Text(L.t("直播列表为空：设置 → 直播 里添加频道", "Live list is empty: add channels in Settings → Live"))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        HStack(spacing: 8) {
-                            Text(L.t("直播频道", "Live channel")).font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            Picker("", selection: liveSelection) {
-                                Text(L.t("选择频道…", "Pick a channel…")).tag(String?.none)
-                                ForEach(model.liveChannels, id: \.id) { ch in
-                                    Text(ch.title).tag(Optional(ch.url))
-                                }
+                if model.liveChannels.isEmpty {
+                    Text(L.t("直播列表为空：设置 → 直播 里添加频道", "Live list is empty: add channels in Settings → Live"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 8) {
+                        Text(L.t("直播频道", "Live channel")).font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("", selection: liveSelection) {
+                            Text(L.t("选择频道…", "Pick a channel…")).tag(String?.none)
+                            ForEach(model.liveChannels, id: \.id) { ch in
+                                Text(ch.title).tag(Optional(ch.url))
                             }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .frame(width: 170)
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(width: 170)
                     }
                 }
             }

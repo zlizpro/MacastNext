@@ -39,6 +39,11 @@ final class AppModel: ObservableObject {
     private init() {
         settings = store.settings
         friendlyName = store.settings.friendlyName
+        // legacy: 0.2.0/0.2.1 had a "live" player kind (直播列表). 直播 is now a standalone
+        // channel picker that plays through the configured player — migrate "live" → mpv.
+        if store.settings.player == "live" {
+            store.update { $0.player = PlayerKind.mpv.rawValue }
+        }
         playerKind = PlayerKind(rawValue: store.settings.player) ?? .mpv
         liveChannels = LivePlaylist.loadChannels()
         Log.shared.info("live channels loaded: \(liveChannels.count)")
@@ -52,7 +57,7 @@ final class AppModel: ObservableObject {
         switch PlayerKind(rawValue: s.player) ?? .mpv {
         case .embedded:
             return LibMPVEngine(ontop: s.ontop, hwdecEnabled: s.hwdecEnabled, forceDedicated: s.forceDedicatedGPU)
-        case .mpv, .live:
+        case .mpv:
             return MPVProcessEngine(backend: .mpv, ontop: s.ontop, hwdecEnabled: s.hwdecEnabled, mpvPath: mpvPath)
         case .iina:
             return MPVProcessEngine(backend: .iina, ontop: s.ontop, hwdecEnabled: s.hwdecEnabled)
@@ -621,7 +626,7 @@ final class AppModel: ObservableObject {
         guard p != store.settings.mpvPath else { return }
         store.update { $0.mpvPath = p }
         settings = store.settings
-        if isRunning, playerKind == .mpv || playerKind == .live { softReloadEngine() }
+        if isRunning, playerKind == .mpv { softReloadEngine() }
     }
 
     // MARK: - update check (About tab)
@@ -704,7 +709,7 @@ final class AppModel: ObservableObject {
     private var liveRetryTried: Set<String> = []
     private var liveRetrying = false
     func retryLiveIfNeeded() {
-        guard playerKind == .live, !liveRetrying, let core = core,
+        guard !liveRetrying, let core = core,
               let np = nowPlaying,
               let ch = liveChannels.first(where: { $0.url == np.url }),
               !liveRetryTried.contains(ch.url) else { return }
