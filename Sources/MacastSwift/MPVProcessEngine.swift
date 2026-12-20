@@ -110,6 +110,7 @@ final class MPVProcessEngine: PlaybackEngine {
             "--idle=yes",
             "--no-terminal",
             "--image-display-duration=inf",
+            "--audio-display=no",    // audio-only items: no mpv cover-art window — AudioWindow is the UI
             "--save-position-on-quit=yes",
             "--geometry=\(pos.0)%:\(pos.1)%",
             "--on-all-workspaces",

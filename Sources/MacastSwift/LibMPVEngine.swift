@@ -91,6 +91,8 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
             ("idle", "yes"),
             ("keep-open", "no"),
             ("image-display-duration", "inf"),
+            // audio-only items: don't show a cover-art window from mpv — AudioWindow is the UI
+            ("audio-display", "no"),
             ("save-position-on-quit", "yes"),
             ("watch-later-dir", watchLaterDir),
             ("terminal", "no"),
