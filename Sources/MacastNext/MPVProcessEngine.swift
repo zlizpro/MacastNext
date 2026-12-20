@@ -126,11 +126,13 @@ final class MPVProcessEngine: PlaybackEngine {
         case "small": args.append("--autofit=\(Int(640 * hdpi))x\(Int(360 * hdpi))")
         case "large": args.append("--autofit=\(Int(1280 * hdpi))x\(Int(720 * hdpi))")
         case "auto":
-            // mpv evaluates --autofit-larger percentages in backing pixels: on a 2x display "90%"
-            // is 1.8× the screen in points, so tall photos overflowed the screen. Pass explicit
-            // backing-pixel dims equal to 90% of the screen's visible frame.
+            // 自动 = fit the video into 90% of the screen's visible frame, keeping aspect ratio:
+            // scales small videos UP and big videos DOWN (mpv --autofit always fills the box).
+            // (--autofit-larger only capped big videos, leaving e.g. a 480×270 clip at 240×135 pt.)
+            // mpv evaluates autofit dims in backing pixels: on a 2x display pass 90% of the
+            // visible frame × backingScaleFactor (2721×1708 → 1361×765 pt window on a 1512×982 screen).
             let vf = NSScreen.main?.visibleFrame ?? NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-            args.append("--autofit-larger=\(Int(vf.width * 0.9 * hdpi))x\(Int(vf.height * 0.9 * hdpi))")
+            args.append("--autofit=\(Int(vf.width * 0.9 * hdpi))x\(Int(vf.height * 0.9 * hdpi))")
         case "fullscreen": args.append("--fullscreen")
         default: args.append("--autofit=\(Int(960 * hdpi))x\(Int(540 * hdpi))")
         }

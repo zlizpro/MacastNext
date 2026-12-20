@@ -416,7 +416,11 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate {
         case "auto": box = NSSize(width: vf.width * 0.9, height: vf.height * 0.9)
         default: box = NSSize(width: 960, height: 540)
         }
-        let k = min(1, box.width / pixelSize.width, box.height / pixelSize.height)
+        // 自动（屏幕 90%）: fit — scale up or down to fill the 90% box keeping aspect.
+        // small/standard/large: the box is a maximum; never upscale past the content's own size.
+        let k: CGFloat = st.playerWindowSize == "auto"
+            ? min(box.width / pixelSize.width, box.height / pixelSize.height)
+            : min(1, box.width / pixelSize.width, box.height / pixelSize.height)
         let content = NSSize(width: max(1, (pixelSize.width * k).rounded()),
                              height: max(1, (pixelSize.height * k).rounded()))
         win.minSize = PlayerWindowController.minWindowSize
