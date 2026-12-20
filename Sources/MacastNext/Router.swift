@@ -18,6 +18,8 @@ final class Router {
     var onSaveSettings: (@Sendable (String) -> (Bool, String))?
     /// A file was received (web upload page): deliver the saved path.
     var onFileReceived: (@Sendable (URL) -> Void)?
+    /// A text message was posted from the web page.
+    var onMessage: (@Sendable (String) -> Void)?
 
     init(core: DLNACore, gena: GENAEventPump, friendlyName: String, uuid: String, serverHeader: String) {
         self.core = core
@@ -87,6 +89,9 @@ final class Router {
         if req.method == "POST", req.path == "/api/files/upload" {
             return handleFileUpload(req)
         }
+        if req.method == "POST", req.path == "/api/message" {
+            return handleMessage(req)
+        }
         if req.method == "POST", req.path.hasSuffix("/action") {
             return handleSOAP(req)
         }
@@ -148,6 +153,18 @@ final class Router {
         Log.shared.info("web upload: \(dest.lastPathComponent) (\(size) B) from \(req.peerIP) → \(FileInbox.dir.path)")
         onFileReceived?(dest)
         return WebAdmin.jsonResponse(["ok": true, "file": dest.lastPathComponent, "size": size])
+    }
+
+    /// POST /api/message  raw UTF-8 text body → message window + notification.
+    private func handleMessage(_ req: HTTPRequest) -> HTTPResponse {
+        guard let text = String(data: req.body, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            return WebAdmin.jsonResponse(["ok": false, "error": "empty"], status: 400)
+        }
+        let clipped = String(text.prefix(16384))
+        Log.shared.info("web message: \(clipped.count) chars from \(req.peerIP)")
+        onMessage?(clipped)
+        return WebAdmin.jsonResponse(["ok": true])
     }
 
     // MARK: - SOAP

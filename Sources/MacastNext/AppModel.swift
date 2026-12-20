@@ -18,6 +18,7 @@ final class AppModel: ObservableObject {
     @Published var airplayRunning = false
     @Published var localSendRunning = false
     @Published var localSendPort: UInt16 = 0
+    @Published var messages: [ReceivedMessage] = []
     @Published var uxplayAvailable = AirPlayService.isAvailable   // optional UxPlay component installed?
     @Published var uxplayInstalling = false
     @Published var uxplayInstallMessage: String?
@@ -59,6 +60,7 @@ final class AppModel: ObservableObject {
     private init() {
         settings = store.settings
         friendlyName = store.settings.friendlyName
+        messages = AppModel.loadStoredMessages()
         // legacy: 0.2.0/0.3.0 had a "live" player kind (直播列表). 直播 is now a standalone
         // channel picker that plays through the configured player — migrate "live" → mpv.
         if store.settings.player == "live" {
@@ -503,6 +505,11 @@ final class AppModel: ObservableObject {
                                           "File received: \(url.lastPathComponent) → Downloads/幕投/"))
             }
         }
+        router.onMessage = { [weak self] text in
+            DispatchQueue.main.async {
+                self?.receiveMessage(from: L.t("网页", "Web"), text: text, source: "web")
+            }
+        }
         let http = HTTPServer(serverHeader: serverHeader) { req in router.handle(req) }
 
         do {
@@ -756,6 +763,46 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: - 消息（LocalSend 文字消息 / 网页「发消息到电脑」）
+
+    private var messagesFile: URL {
+        URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/MacastNext/messages.json")
+    }
+
+    private static func loadStoredMessages() -> [ReceivedMessage] {
+        let f = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/MacastNext/messages.json")
+        guard let d = try? Data(contentsOf: f),
+              let arr = try? JSONDecoder().decode([ReceivedMessage].self, from: d) else { return [] }
+        return Array(arr.suffix(100))
+    }
+
+    private func saveMessages() {
+        do {
+            try FileManager.default.createDirectory(at: messagesFile.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(messages)
+            try data.write(to: messagesFile, options: .atomic)
+        } catch {
+            Log.shared.error("messages save failed: \(error.localizedDescription)")
+        }
+    }
+
+    func receiveMessage(from: String, text: String, source: String) {
+        messages.append(ReceivedMessage(id: UUID(), from: from, text: text, source: source, at: Date()))
+        if messages.count > 100 { messages.removeFirst(messages.count - 100) }
+        saveMessages()
+        Log.shared.info("message received from=\(from) source=\(source) chars=\(text.count)")
+        let preview = text.count > 200 ? String(text.prefix(200)) + "…" : text
+        Notifier.notify(title: AppIdentity.name + " · " + L.t("来自 \(from) 的消息", "Message from \(from)"),
+                        body: preview)
+        MessageWindowController.shared.show()
+    }
+
+    func clearMessages() {
+        messages.removeAll()
+        saveMessages()
+    }
+
     // MARK: - 文件传送（LocalSend 兼容接收 + 网页上传）
 
     /// 手机浏览器上传页地址（示例 http://192.168.0.114:55680/files）。
@@ -775,6 +822,9 @@ final class AppModel: ObservableObject {
         }
         svc.onIncoming = { from, n in
             Log.shared.info("LocalSend: incoming \(n) file(s) from \(from)")
+        }
+        svc.onMessage = { [weak self] from, text in
+            self?.receiveMessage(from: from, text: text, source: "localsend")
         }
         svc.start()
         localSend = svc
@@ -1047,10 +1097,10 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.4.0").
+    /// Called on the main queue with the latest release tag (e.g. "v0.5.0").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.0"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.0"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)

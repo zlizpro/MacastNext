@@ -3,14 +3,14 @@ import AppKit
 
 // Entry point: `幕投 --cli` runs headless (like Macast's `macast-cli`), otherwise the
 // SwiftUI menu bar app starts.
-// 0.4.0: internal rename MacastSwift → MacastNext (data/cache dirs) — migrate once before anything
+// 0.5.0: internal rename MacastSwift → MacastNext (data/cache dirs) — migrate once before anything
 // reads the settings store.
 LegacyMigration.run()
 
 let cliArgs = CommandLine.arguments
 
 func printVersion() {
-    let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.0"
+    let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.0"
     print("\(AppIdentity.name) \(v)")
 }
 

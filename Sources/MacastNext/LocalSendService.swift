@@ -30,6 +30,8 @@ final class LocalSendService {
     var onFilesReceived: ((Int, Int64, String) -> Void)?
     /// Called on the main queue when a sender asks to upload (alias, file count).
     var onIncoming: ((String, Int) -> Void)?
+    /// Called on the main queue when a text message arrived (sender alias, text).
+    var onMessage: ((String, String) -> Void)?
 
     private struct Pending {
         let fileName: String
@@ -267,6 +269,20 @@ final class LocalSendService {
         }
         let info = obj["info"] as? [String: Any] ?? [:]
         let senderAlias = info["alias"] as? String ?? "?"
+        // Text message (LocalSend "message"): text/* file(s) with a non-nil `preview` → show it
+        // and answer 204 — no upload follows (preview already holds the whole text).
+        let parsed = files.values.compactMap { $0 as? [String: Any] }
+        if !parsed.isEmpty, parsed.count == files.count,
+           parsed.allSatisfy({ f in
+               let ft = f["fileType"] as? String ?? ""
+               let pv = f["preview"] as? String ?? ""
+               return (ft == "text" || ft.hasPrefix("text/")) && !pv.isEmpty
+           }) {
+            let text = parsed.compactMap { $0["preview"] as? String }.joined(separator: "\n")
+            Log.shared.info("LocalSend: message from \(senderAlias) (\(req.peerIP)) chars=\(text.count)")
+            DispatchQueue.main.async { self.onMessage?(senderAlias, text) }
+            return HTTPResponse(status: 204)
+        }
         let sid = Self.randomHex(8)
         var tokens: [String: String] = [:]
         var pending: [String: Pending] = [:]

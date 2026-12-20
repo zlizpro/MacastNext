@@ -8,7 +8,7 @@ import Foundation
 ///   POST /   save-launch-param=<json> → {"code":0,"message":"success"} | {"code":1,...}
 enum WebAdmin {
     static var version: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.4.0"
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.5.0"
     }
 
     // MARK: - helpers
@@ -208,6 +208,11 @@ enum WebAdmin {
   .st { min-width: 54px; text-align: right; }
   .ok { color: #1a7f37; } .err { color: #c62828; }
   a { color: #2f7ef7; font-size: 12px; text-decoration: none; }
+  .t { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+  textarea { display: block; width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #c9d1dc; border-radius: 10px; font: inherit; font-size: 14px; resize: vertical; }
+  #sendmsg { margin-top: 8px; padding: 8px 14px; border: 0; border-radius: 8px; background: #2f7ef7; color: #fff; font-size: 14px; }
+  #sendmsg:disabled { opacity: .5; }
+  #mst { margin-left: 8px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -216,6 +221,11 @@ enum WebAdmin {
   <div class="card">
     <input id="pick" type="file" multiple>
     <div id="list"></div>
+  </div>
+  <div class="card">
+    <div class="t">发消息到电脑</div>
+    <textarea id="msg" rows="3" placeholder="输入文字，发送后显示在电脑的「幕投 · 消息」窗口…"></textarea>
+    <button id="sendmsg" type="button">发送消息</button><span id="mst"></span>
   </div>
   <div class="sub"><a href="/">打开幕投高级设置</a></div>
 <script>
@@ -244,6 +254,22 @@ enum WebAdmin {
       });
     }
     e.target.value = '';
+  });
+  var mbtn = document.getElementById('sendmsg');
+  mbtn.addEventListener('click', async function () {
+    var ta = document.getElementById('msg');
+    var txt = ta.value.trim();
+    if (!txt) return;
+    var st = document.getElementById('mst');
+    st.style.color = '#667788'; st.textContent = '发送中…';
+    try {
+      var r = await fetch('/api/message', { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: txt });
+      if (r.ok) { ta.value = ''; st.style.color = '#1a7f37'; st.textContent = '已发送 ✓'; }
+      else { st.style.color = '#c62828'; st.textContent = '失败 ' + r.status; }
+    } catch (err) {
+      st.style.color = '#c62828'; st.textContent = '网络错误';
+    }
+    setTimeout(function () { st.textContent = ''; }, 2400);
   });
 </script>
 </body>
