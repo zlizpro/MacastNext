@@ -665,10 +665,10 @@ final class AppModel: ObservableObject {
         }.resume()
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.2.0").
+    /// Called on the main queue with the latest release tag (e.g. "v0.2.1").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.0"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.1"
         let msg = latest == cur ? L.t("已是最新版本", "Already up to date")
             : L.t("发现新版本 \(latest)", "New version available: \(latest)")
         if latest != cur {

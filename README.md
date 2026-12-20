@@ -1,17 +1,20 @@
 # Macast V2（工程名 MacastSwift）
 
-> 2026-12-20 起应用名为 **Macast V2**（bundle：`build/Macast V2.app`，CFBundleName/DisplayName = `Macast V2`，版本 0.2.0），图标为自绘 A 版（`Assets/AppIcon.icns`），**2026-12-20 正式发布 v0.2.0**，DLNA friendlyName 默认 `Macast V2(<主机名>)`，server 头 `MacastV2/0.2`；代码/目录名仍是 MacastSwift。
+> 2026-12-20 起应用名为 **Macast V2**（bundle：`build/Macast V2.app`，CFBundleName/DisplayName = `Macast V2`，版本 0.2.1），图标为自绘 A 版（`Assets/AppIcon.icns`），**2026-12-20 正式发布 v0.2.1**，DLNA friendlyName 默认 `Macast V2(<主机名>)`，server 头 `MacastV2/0.2`；代码/目录名仍是 MacastSwift。
 
 纯 Swift 原生 macOS DLNA 投屏接收端（菜单栏 App）——Macast 的 Swift 重写。
 
-## 下载安装（2026-12-20 正式发布 · v0.2.0）
+## 下载安装（2026-12-20 正式发布 · v0.2.1）
 
 - **GitHub Releases**：<https://github.com/zlizpro/MacastSwift/releases/latest>
-  - 产物：`MacastV2-0.2.0-macOS-arm64.zip`、`MacastV2-0.2.0-macOS-arm64.dmg`（Apple Silicon · macOS 14+）
+  - 产物：`MacastV2-0.2.1-macOS-arm64.zip`、`MacastV2-0.2.1-macOS-arm64.dmg`（Apple Silicon · macOS 14+）
 - **安装**：zip 解压后把 `Macast V2.app` 拖进 `/Applications`（或打开 dmg 拖进 Applications），启动后看菜单栏图标
 - **签名**：ad-hoc（无 Apple Developer ID、未 notarize）→ 从网络下载首次打开若被 Gatekeeper 拦截：右键 → 打开；或 `xattr -dr com.apple.quarantine "/Applications/Macast V2.app"`
 - **数据目录**：`~/Library/Application Support/MacastSwift/`（settings.json · castcache/ · watch_later/ · live.m3u8 · scripts/），日志 `~/Library/Logs/MacastSwift.log`、`cast-receiver.log`
 - **许可**：GPLv3（见 `LICENSE`）；DLNA 协议为 Macast（xfangfang/Macast）的 Swift 重写，XML 描述文件 clean-room 手写
+- **更新日志**
+  - **v0.2.1（2026-12-20）**：内嵌 HTTP 服务器支持 HTTP/1.1 keep-alive（之前每个响应 `Connection: close` 后关连接 → 手机复用连接时断开重投的 SOAP 请求静默丢失）；照片重投同一 URL 时命中缓存文件并重新显示（之前被去重静默跳过 → 重投照片不弹窗）；检查更新改读 `releases/latest` 跳转（避开 api.github.com 限流）；解析失败连接写 `HTTP drop from …` 日志
+  - v0.2.0（2026-12-20）：首个正式版
 
 - **协议**：DLNA/UPnP（AVTransport:1 / RenderingControl:1 / ConnectionManager:1，SOAP 控制 + GENA 事件 + SSDP 发现）
 - **播放器**（设置 → 播放 / 菜单栏弹层里都能切）：内嵌 MPV (libmpv) · 外部 mpv · IINA（iina-cli + mpv IPC）· 浏览器 · 直播列表

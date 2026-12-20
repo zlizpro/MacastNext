@@ -355,8 +355,8 @@ struct SettingsView: View {
                 .interpolation(.high)
                 .frame(width: 60, height: 60)
             Text("Macast V2").font(.title2.bold())
-            Text(L.t("版本 0.2.0 · 纯 Swift DLNA 投屏接收端（Macast 重写）",
-                     "Version 0.2.0 · native Swift DLNA cast receiver (Macast rewrite)"))
+            Text(L.t("版本 0.2.1 · 纯 Swift DLNA 投屏接收端（Macast 重写）",
+                     "Version 0.2.1 · native Swift DLNA cast receiver (Macast rewrite)"))
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 Link("GitHub · zlizpro", destination: URL(string: "https://github.com/zlizpro")!)

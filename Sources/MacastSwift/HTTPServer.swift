@@ -138,65 +138,96 @@ final class HTTPServer {
     private func serve(client: Int32, peer: String) {
         var handedOff = false
         defer { if !handedOff { close(client) } }
-        var tv = timeval(tv_sec: 3, tv_usec: 0)
+        var tv = timeval(tv_sec: 5, tv_usec: 0)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
 
+        let crlfTerm = Data("\r\n\r\n".utf8)
+        let lfTerm = Data("\n\n".utf8)
         var data = Data()
         var buf = [UInt8](repeating: 0, count: 4096)
-        let headTerm = Data("\r\n\r\n".utf8)
-        var headerRange: Range<Data.Index>?
-        while data.count < 32768 {
-            let n = recv(client, &buf, buf.count, 0)
-            if n <= 0 { return }
-            data.append(buf, count: n)
-            if let r = data.range(of: headTerm) { headerRange = r; break }
-        }
-        guard let head = headerRange,
-              let headText = String(data: data.subdata(in: 0..<head.lowerBound), encoding: .utf8) else { return }
+        var served = 0
 
-        let lines = headText.components(separatedBy: "\r\n")
-        guard let requestLine = lines.first else { return }
-        let parts = requestLine.split(separator: " ", maxSplits: 2).map(String.init)
-        guard parts.count >= 2 else { return }
-        let method = parts[0].uppercased()
-        let proto = parts.count >= 3 ? parts[2] : ""
-        let isNVA = proto.hasPrefix("NVA")
-        var rawPath = parts[1]
-        var query = ""
-        if let q = rawPath.firstIndex(of: "?") {
-            query = String(rawPath[rawPath.index(after: q)...])
-            rawPath = String(rawPath[..<q])
-        }
-        let path = rawPath
+        // HTTP/1.1 keep-alive: one connection may carry several requests (some DLNA stacks reuse
+        // the description.xml connection for the SOAP calls that follow — closing it made the
+        // phone's second cast silently never arrive).
+        while true {
+            var headEnd: Data.Index?
+            while true {
+                if let r = data.range(of: crlfTerm) { headEnd = r.upperBound; break }
+                if let r = data.range(of: lfTerm) { headEnd = r.upperBound; break }
+                if data.count >= 32768 { break }
+                let n = recv(client, &buf, buf.count, 0)
+                if n <= 0 {
+                    if !data.isEmpty {
+                        Log.shared.info("HTTP drop from \(peer): \(n < 0 ? "recv timeout" : "eof") after \(data.count)B without header end")
+                    }
+                    return
+                }
+                data.append(buf, count: n)
+            }
+            guard let bodyStart = headEnd else {
+                Log.shared.info("HTTP drop from \(peer): header > 32KB")
+                return
+            }
 
-        var headers: [String: String] = [:]
-        for line in lines.dropFirst() {
-            guard let idx = line.firstIndex(of: ":") else { continue }
-            let k = line[..<idx].trimmingCharacters(in: .whitespaces).lowercased()
-            let v = line[line.index(after: idx)...].trimmingCharacters(in: .whitespaces)
-            headers[k] = v
-        }
+            let headText = String(decoding: data.subdata(in: 0..<bodyStart), as: UTF8.self)
+                .replacingOccurrences(of: "\r\n", with: "\n")
+            let lines = headText.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+            guard let requestLine = lines.first else { return }
+            let parts = requestLine.split(separator: " ", maxSplits: 2).map(String.init)
+            guard parts.count >= 2 else {
+                Log.shared.info("HTTP drop from \(peer): bad request line \(String(requestLine.prefix(80)))")
+                return
+            }
+            let method = parts[0].uppercased()
+            let proto = parts.count >= 3 ? parts[2] : ""
+            let isNVA = proto.hasPrefix("NVA")
+            var rawPath = parts[1]
+            var query = ""
+            if let q = rawPath.firstIndex(of: "?") {
+                query = String(rawPath[rawPath.index(after: q)...])
+                rawPath = String(rawPath[..<q])
+            }
+            let path = rawPath
 
-        let contentLength = Int(headers["content-length"] ?? "0") ?? 0
-        let need = min(max(contentLength, 0), 1_048_576)
-        var body = data.subdata(in: head.upperBound..<data.count)
-        while body.count < need {
-            let n = recv(client, &buf, min(buf.count, need - body.count), 0)
-            if n <= 0 { break }
-            body.append(buf, count: n)
-        }
+            var headers: [String: String] = [:]
+            for line in lines.dropFirst() {
+                guard let idx = line.firstIndex(of: ":") else { continue }
+                let k = line[..<idx].trimmingCharacters(in: .whitespaces).lowercased()
+                let v = line[line.index(after: idx)...].trimmingCharacters(in: .whitespaces)
+                headers[k] = v
+            }
 
-        let req = HTTPRequest(method: method, path: path, query: query, headers: headers, body: body, peerIP: peer, nvaProtocol: isNVA)
-        let resp = handler(req)
-        writeResponse(resp, to: client)
-        Log.shared.info("HTTP \(method) \(path)\(isNVA ? " [NVA]" : "") from \(peer) → \(resp.status)")
-        if let handoff = resp.handoff {
-            handedOff = true   // socket ownership passes to the NVA connection handler
-            handoff(client)
+            let contentLength = Int(headers["content-length"] ?? "0") ?? 0
+            let need = min(max(contentLength, 0), 1_048_576)
+            while data.count - bodyStart < need {
+                let n = recv(client, &buf, buf.count, 0)
+                if n <= 0 { break }
+                data.append(buf, count: n)
+            }
+            let bodyEnd = min(data.count, bodyStart + need)
+            let body = data.subdata(in: bodyStart..<bodyEnd)
+            let leftover = bodyEnd < data.count ? data.subdata(in: bodyEnd..<data.count) : Data()
+
+            let req = HTTPRequest(method: method, path: path, query: query, headers: headers, body: body, peerIP: peer, nvaProtocol: isNVA)
+            let resp = handler(req)
+            let clientConn = headers["connection"]?.lowercased() ?? ""
+            let keepAlive = resp.handoff == nil && clientConn != "close"
+                && (proto.hasPrefix("HTTP/1.1") || clientConn == "keep-alive")
+            writeResponse(resp, to: client, keepAlive: keepAlive)
+            Log.shared.info("HTTP \(method) \(path)\(isNVA ? " [NVA]" : "") from \(peer) → \(resp.status)")
+            if let handoff = resp.handoff {
+                handedOff = true   // socket ownership passes to the NVA connection handler
+                handoff(client)
+                return
+            }
+            served += 1
+            if !keepAlive || served >= 100 { return }
+            data = leftover
         }
     }
 
-    private func writeResponse(_ resp: HTTPResponse, to client: Int32) {
+    private func writeResponse(_ resp: HTTPResponse, to client: Int32, keepAlive: Bool) {
         let reason: String
         switch resp.status {
         case 200: reason = "OK"
@@ -209,7 +240,7 @@ final class HTTPServer {
         }
         var headers = resp.headers
         headers["Content-Length"] = String(resp.body.count)
-        headers["Connection"] = "close"
+        headers["Connection"] = keepAlive ? "keep-alive" : "close"
         headers["Server"] = serverHeader
         if resp.isSOAP { headers["EXT"] = "" }
 

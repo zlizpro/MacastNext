@@ -32,7 +32,7 @@ enum CLIRunner {
     }
 
     private static func printVersionBanner() {
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.0"
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.1"
         let s = SettingsStore.shared.settings
         print("Macast V2 \(v) — headless (--cli)")
         print("settings: \(SettingsStore.shared.path.path)")

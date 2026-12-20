@@ -13,7 +13,8 @@ final class PhotoCache {
 
     let dir: URL
     private let maxFiles = 200
-    private var lastQueued = ""
+    /// uri → cached local file (so re-casting the same photo URL shows the cached copy at once)
+    private var localByURI: [String: URL] = [:]
     private let queue = DispatchQueue(label: "MacastSwift.photoCache")
     private static let imageExts: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff"]
 
@@ -52,8 +53,14 @@ final class PhotoCache {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
         queue.async { [weak self] in
             guard let self = self else { return }
-            if uri == self.lastQueued { return }
-            self.lastQueued = uri
+            // Same photo URL cast again (a phone re-casting the same item, e.g. after 断开→重投):
+            // don't re-download, but DO deliver the cached file again so it gets displayed —
+            // silently skipping here left a re-cast photo with no window and no reaction.
+            if let existing = self.localByURI[uri], FileManager.default.fileExists(atPath: existing.path) {
+                Log.shared.info("photo cache: hit \(existing.lastPathComponent) for re-cast \(uri)")
+                DispatchQueue.main.async { onAdded(existing) }
+                return
+            }
             var req = URLRequest(url: url, timeoutInterval: 25)
             req.setValue("image/*", forHTTPHeaderField: "Accept")
             URLSession.shared.dataTask(with: req) { data, resp, err in
@@ -71,6 +78,10 @@ final class PhotoCache {
                 guard let local = self.save(data: data, mime: mime, source: url) else {
                     DispatchQueue.main.async { onFailed(uri) }
                     return
+                }
+                self.queue.async {
+                    if self.localByURI.count > 200 { self.localByURI.removeAll() }
+                    self.localByURI[uri] = local
                 }
                 Log.shared.info("photo cache: saved \(local.lastPathComponent) (\(data.count) B)")
                 DispatchQueue.main.async { onAdded(local) }
