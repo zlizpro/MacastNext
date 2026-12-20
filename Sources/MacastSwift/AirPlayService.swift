@@ -25,6 +25,14 @@ final class AirPlayService {
 
     static var isAvailable: Bool { resolveBinary() != nil }
 
+    /// UxPlay's AirPlay-audio metadata text file (-md) and cover-art file (-ca).
+    static var metaPath: String {
+        NSHomeDirectory() + "/Library/Application Support/MacastSwift/airplay_meta.txt"
+    }
+    static var coverPath: String {
+        NSHomeDirectory() + "/Library/Application Support/MacastSwift/airplay_cover.art"
+    }
+
     /// Launch uxplay advertising `name` as the AirPlay receiver name.
     func start(name: String) {
         stop()
@@ -38,7 +46,18 @@ final class AirPlayService {
         p.currentDirectoryURL = URL(fileURLWithPath: workDir)
         // -n name : AirPlay receiver name   -nh : don't append "@hostname"
         // -vsync no : recommended on macOS (timestamp sync drops frames there)
-        p.arguments = ["-n", name, "-nh", "-vsync", "no"]
+        // -md <file>: write AirPlay audio metadata ("Title: …/Artist: …/Album: …") to a text file
+        // -ca <file>: write AirPlay audio cover art bytes to a file (UxPlay needs both to exist
+        //             and be writable before launch; our AudioWindow watches them)
+        for f in [Self.metaPath, Self.coverPath] {
+            if !FileManager.default.fileExists(atPath: f) {
+                try? FileManager.default.createDirectory(atPath: (f as NSString).deletingLastPathComponent,
+                                                         withIntermediateDirectories: true)
+                FileManager.default.createFile(atPath: f, contents: Data())
+            }
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: f)
+        }
+        p.arguments = ["-n", name, "-nh", "-vsync", "no", "-md", Self.metaPath, "-ca", Self.coverPath]
         // bundled runtime (Resources/gstreamer-1.0 + Resources/bin/gst-plugin-scanner):
         // point GStreamer at our own plugins + scanner, and keep its registry in a writable cache
         if let resPath = Bundle.main.resourceURL?.path, bin.hasPrefix(resPath) {

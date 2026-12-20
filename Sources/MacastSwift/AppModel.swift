@@ -23,6 +23,16 @@ final class AppModel: ObservableObject {
     @Published var photoIndex = 0
     @Published var photoCount = 0
     @Published var photoAuto = false
+    // unified audio mode: DLNA audio items + AirPlay audio (via UxPlay -md/-ca files)
+    @Published var audioMode = false
+    @Published var audioSource = ""       // "dlna" | "airplay"
+    @Published var audioTitle = ""
+    @Published var audioArtist = ""
+    @Published var audioAlbum = ""
+    @Published var audioCover: NSImage?
+    private var airplayWatchTimer: Timer?
+    private var lastAirplayMetaDate: Date?
+    private var lastAirplayCoverDate: Date?
     private var photoTimer: Timer?
     private var pendingPhotoURI = ""
     private var pendingPhotoTitle = ""
@@ -104,11 +114,156 @@ final class AppModel: ObservableObject {
             pendingPhotoURI = uri
             pendingPhotoTitle = title
             photoCount = PhotoCache.shared.files().count
+            endAudio()
         } else {
             pendingPhotoURI = ""
             if photoMode { photoMode = false; stopPhotoTimer() }
+            if Self.isAudioLike(uri: uri, meta: meta) {
+                beginDLNAAudio(uri: uri, meta: meta, title: title)
+            } else {
+                endAudio()
+            }
         }
         syncPhotoHUD()
+    }
+
+    // MARK: - unified audio mode (DLNA audio items + AirPlay audio)
+
+    private static let audioExts: Set<String> = ["mp3", "wav", "flac", "m4a", "aac", "ogg", "opus",
+                                                 "wma", "aif", "aiff", "alac", "mka"]
+
+    static func isAudioLike(uri: String, meta: String) -> Bool {
+        let l = meta.lowercased()
+        if l.contains("audio/") || l.contains("audioitem") || l.contains("musictrack") { return true }
+        let ext = (URL(string: uri)?.pathExtension ?? (uri as NSString).pathExtension).lowercased()
+        return audioExts.contains(ext)
+    }
+
+    /// Tiny DIDL-Lite field grabber: `<dc:artist>` / `<upnp:artist>` / `<upnp:album>` / `<upnp:albumArtURI>`.
+    private static func didlField(_ names: [String], in meta: String) -> String {
+        for n in names {
+            let pattern = "<(?:[A-Za-z0-9]+:)?\(n)(?:\\s[^>]*)?>([^<]+)</"
+            guard let r = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+                  let m = r.firstMatch(in: meta, range: NSRange(meta.startIndex..., in: meta)),
+                  let rr = Range(m.range(at: 1), in: meta) else { continue }
+            var v = String(meta[rr]).trimmingCharacters(in: .whitespacesAndNewlines)
+            v = v.replacingOccurrences(of: "&amp;", with: "&")
+                 .replacingOccurrences(of: "&lt;", with: "<")
+                 .replacingOccurrences(of: "&gt;", with: ">")
+                 .replacingOccurrences(of: "&quot;", with: "\"")
+            if !v.isEmpty { return v }
+        }
+        return ""
+    }
+
+    private func beginDLNAAudio(uri: String, meta: String, title: String) {
+        audioSource = "dlna"
+        audioTitle = title.isEmpty ? (URL(string: uri)?.lastPathComponent ?? L.t("音频", "Audio")) : title
+        audioArtist = Self.didlField(["artist", "creator"], in: meta)
+        audioAlbum = Self.didlField(["album"], in: meta)
+        audioCover = nil
+        let art = Self.didlField(["albumArtURI"], in: meta)
+        if !art.isEmpty, let u = URL(string: art) { loadAudioCover(u) }
+        setAudioMode(true)
+    }
+
+    private func loadAudioCover(_ url: URL) {
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            guard let data = data, let img = NSImage(data: data) else { return }
+            DispatchQueue.main.async {
+                guard let self = self, self.audioMode, self.audioSource == "dlna" else { return }
+                self.audioCover = img
+            }
+        }.resume()
+    }
+
+    private func setAudioMode(_ on: Bool) {
+        let changed = on != audioMode
+        audioMode = on
+        if on {
+            AudioWindowController.shared.show()
+            if changed {
+                Log.shared.info("audio mode → on source=\(audioSource) title=\(audioTitle) artist=\(audioArtist)")
+            }
+        } else {
+            AudioWindowController.shared.hide()
+        }
+    }
+
+    private func endAudio() {
+        guard audioMode || !audioSource.isEmpty else { return }
+        let was = audioSource
+        audioMode = false
+        audioSource = ""
+        audioTitle = ""
+        audioArtist = ""
+        audioAlbum = ""
+        audioCover = nil
+        AudioWindowController.shared.hide()
+        Log.shared.info("audio mode → off (was \(was))")
+    }
+
+    // AirPlay audio: UxPlay writes metadata text (-md) and cover art (-ca) files; poll them.
+    private func startAirPlayWatch() {
+        airplayWatchTimer?.invalidate()
+        lastAirplayMetaDate = nil
+        lastAirplayCoverDate = nil
+        airplayWatchTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.pollAirPlayAudio() }
+        }
+    }
+
+    private func stopAirPlayWatch() {
+        airplayWatchTimer?.invalidate()
+        airplayWatchTimer = nil
+        lastAirplayMetaDate = nil
+        lastAirplayCoverDate = nil
+        if audioSource == "airplay" { endAudio() }
+    }
+
+    private func pollAirPlayAudio() {
+        let fm = FileManager.default
+        // metadata text
+        if let a = try? fm.attributesOfItem(atPath: AirPlayService.metaPath),
+           let mdate = a[.modificationDate] as? Date, mdate != lastAirplayMetaDate {
+            lastAirplayMetaDate = mdate
+            var text = String(decoding: (try? Data(contentsOf: URL(fileURLWithPath: AirPlayService.metaPath))) ?? Data(), as: UTF8.self)
+            if let z = text.firstIndex(of: "\0") { text = String(text[..<z]) }
+            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty || text.hasPrefix("no data") {
+                if audioSource == "airplay" { endAudio() }
+            } else {
+                var f: [String: String] = [:]
+                for line in text.split(separator: "\n") {
+                    if let r = line.firstIndex(of: ":") {
+                        let k = line[..<r].trimmingCharacters(in: .whitespaces).lowercased()
+                        let v = line[line.index(after: r)...].trimmingCharacters(in: .whitespaces)
+                        if f[k] == nil || k == "title" || k == "artist" || k == "album" { f[k] = v }
+                    }
+                }
+                let t = f["title"] ?? f["sort name"] ?? ""
+                let art = f["artist"] ?? f["album artist"] ?? ""
+                let alb = f["album"] ?? ""
+                if !(t.isEmpty && art.isEmpty && alb.isEmpty) {
+                    audioSource = "airplay"
+                    audioTitle = t
+                    audioArtist = art
+                    audioAlbum = alb
+                    if audioSource == "airplay" && !audioMode { audioCover = nil }
+                    setAudioMode(true)
+                    Log.shared.info("AirPlay audio metadata: title=\(t) artist=\(art) album=\(alb)")
+                }
+            }
+        }
+        // cover art image file (ignore UxPlay's 95-byte placeholder png)
+        if let a = try? fm.attributesOfItem(atPath: AirPlayService.coverPath),
+           let cdate = a[.modificationDate] as? Date, cdate != lastAirplayCoverDate {
+            lastAirplayCoverDate = cdate
+            if let raw = try? Data(contentsOf: URL(fileURLWithPath: AirPlayService.coverPath)),
+               raw.count > 200, let img = NSImage(data: raw), audioSource == "airplay" {
+                audioCover = img
+            }
+        }
     }
 
     /// (main) a cast photo was downloaded into the local cache — it is the newest (= current) one.
@@ -143,6 +298,14 @@ final class AppModel: ObservableObject {
             photoMode = false
             stopPhotoTimer()
             syncPhotoHUD()
+        }
+        // DLNA audio: playback finished / user stopped → close the audio panel
+        if audioSource == "dlna", np == nil || np?.transport == .stopped || np?.transport == .noMediaPresent {
+            endAudio()
+        }
+        // embedded libmpv: audio-only cast → AudioWindow is the UI, keep the blank player window hidden
+        if audioMode, audioSource == "dlna" {
+            (engine as? LibMPVEngine)?.suppressWindowForAudio()
         }
     }
 
@@ -405,6 +568,8 @@ final class AppModel: ObservableObject {
         castPort = 0
         airPlayService.stop()
         airplayRunning = false
+        stopAirPlayWatch()
+        endAudio()
         nva?.stop()
         nva = nil
         engine?.onEvent = nil
@@ -441,6 +606,8 @@ final class AppModel: ObservableObject {
         ssdp?.stop()
         castService.stop()
         airPlayService.stop()
+        stopAirPlayWatch()
+        endAudio()
         nva?.stop()
         engine?.shutdownSync()
         http?.stop()
@@ -476,6 +643,7 @@ final class AppModel: ObservableObject {
         if AirPlayService.isAvailable {
             airPlayService.start(name: settings.friendlyName)
             airplayRunning = airPlayService.running
+            if airplayRunning { startAirPlayWatch() }
         } else {
             airplayRunning = false
             Log.shared.error("AirPlay: UxPlay not found — install UxPlay (binary at ~/dev/uxplay-src/uxplay or /opt/homebrew/bin/uxplay)")
@@ -493,6 +661,7 @@ final class AppModel: ObservableObject {
         } else {
             airPlayService.stop()
             airplayRunning = false
+            stopAirPlayWatch()
         }
     }
 

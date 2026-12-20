@@ -47,6 +47,12 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
     }
 
     /// Photo-slideshow HUD state (set by AppModel; hops to the main queue).
+    /// Audio-only cast: the app's AudioWindow is the UI, so keep the (blank) player window hidden.
+    func suppressWindowForAudio() {
+        guard !photoShowing else { return }
+        DispatchQueue.main.async { [weak self] in self?.windowController?.hideWindow() }
+    }
+
     func setPhotoHUD(mode: Bool, index: Int, count: Int, auto: Bool) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
