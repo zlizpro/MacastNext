@@ -48,6 +48,7 @@
 
 ## 更新日志
 
+- **0.3.3**：修复内置播放器投照片后手机断开（Stop）窗口不自动关闭；UxPlay 意外退出自动重启；检查更新改为语义版本比较
 - **0.3.2**：内部标识全面更名——bundle id `com.zliz.macastnext`、数据目录 `~/Library/Application Support/MacastNext/`、日志 `MacastNext.log`、可执行文件 `MacastNext`（旧设置/缓存首次启动自动迁移；因 bundle id 变更，需在系统弹窗里重新允许「本地网络」权限）
 - **0.3.1**：音频窗口新增「上一首 / 下一首」（已投曲目本地缓存，可前后切换）；GitHub 仓库更名为 **MacastNext**（更新检查地址同步）
 - **0.3.0**：更名为 **幕投 / Macast Next**（中文显示「幕投」、英文显示「Macast Next」）；直播频道常驻菜单栏面板，不再占用「播放器」选项；直播流失败自动重试一次；关闭播放窗后重选同一频道可重新打开；新增 **AirPlay** 接收（UxPlay + GStreamer 已打包进 app，设置 → 协议 或菜单栏「接收协议」里开启）；新增统一**音频窗口**（DLNA 音频 / AirPlay 音频：封面、歌名、歌手、专辑、进度）
