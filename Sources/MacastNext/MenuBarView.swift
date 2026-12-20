@@ -66,6 +66,8 @@ struct MenuBarView: View {
                 HStack(spacing: 8) {
                     Text(L.t("文件传送（LocalSend）", "File transfer (LocalSend)")).font(.caption).foregroundStyle(.secondary)
                     Spacer()
+                    Button(L.t("消息 / 发文件…", "Messages / Files…")) { MessageWindowController.shared.show() }
+                        .controlSize(.small)
                     Toggle("", isOn: Binding(get: { model.settings.localSendEnabled }, set: { model.setLocalSend($0) }))
                         .labelsHidden()
                 }

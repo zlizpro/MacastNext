@@ -599,6 +599,11 @@ final class AppModel: ObservableObject {
         if s.airplayEnabled { startAirPlayIfNeeded() }
         if s.localSendEnabled { startLocalSendIfNeeded() }
 
+        // dev/test hook: MACASTSWIFT_DEBUG=openmessages → show the messages window shortly after launch
+        if ProcessInfo.processInfo.environment["MACASTSWIFT_DEBUG"] == "openmessages" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MessageWindowController.shared.show() }
+        }
+
         // dev/test hook: MACASTSWIFT_DEBUG=sendfiles:<device alias>:<path> → send a file after discovery
         if let dbg = ProcessInfo.processInfo.environment["MACASTSWIFT_DEBUG"], dbg.hasPrefix("sendfiles:") {
             let parts = dbg.components(separatedBy: ":")
@@ -1208,10 +1213,10 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.7.0").
+    /// Called on the main queue with the latest release tag (e.g. "v0.7.1").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.0"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.1"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)

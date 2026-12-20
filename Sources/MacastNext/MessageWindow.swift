@@ -210,6 +210,7 @@ final class MessageWindowController {
             window = win
         }
         window?.makeKeyAndOrderFront(nil)
+        Log.shared.info("messages window shown")
     }
 
     func hide() {

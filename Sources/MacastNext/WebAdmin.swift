@@ -8,7 +8,7 @@ import Foundation
 ///   POST /   save-launch-param=<json> → {"code":0,"message":"success"} | {"code":1,...}
 enum WebAdmin {
     static var version: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.7.0"
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.7.1"
     }
 
     // MARK: - helpers

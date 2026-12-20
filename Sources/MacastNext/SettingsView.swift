@@ -371,11 +371,13 @@ struct SettingsView: View {
                     if model.localSendRunning {
                         Text(":" + String(model.localSendPort)).font(.caption).foregroundStyle(.green)
                     }
+                    Button(L.t("消息与文件互传…", "Messages & Files…")) { MessageWindowController.shared.show() }
+                        .controlSize(.small)
                     Toggle("", isOn: Binding(get: { model.settings.localSendEnabled }, set: { model.setLocalSend($0) }))
                         .labelsHidden()
                 }
-                Text(L.t("手机 LocalSend / 简传 App 可发现「幕投」并发送文件；手机浏览器也可直接打开 \(model.webUploadURL) 上传。文件保存到 ~/Downloads/幕投/。",
-                         "Phones running LocalSend can discover 幕投 and send files; or open \(model.webUploadURL) in a phone browser to upload. Files are saved to ~/Downloads/幕投/."))
+                Text(L.t("手机 LocalSend / 简传 App 可发现「幕投」并发送文件；手机浏览器也可直接打开 \(model.webUploadURL) 上传。点「消息与文件互传…」可查看收到的消息、向其他设备反向发消息或发文件。文件保存到 ~/Downloads/幕投/。",
+                         "Phones running LocalSend can discover 幕投 and send files; or open \(model.webUploadURL) in a phone browser to upload. Click “Messages & Files…” to view received messages and send messages or files back. Files are saved to ~/Downloads/幕投/."))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
@@ -398,8 +400,8 @@ struct SettingsView: View {
                 .interpolation(.high)
                 .frame(width: 60, height: 60)
             Text(AppIdentity.name).font(.title2.bold())
-            Text(L.t("版本 0.7.0 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
-                     "Version 0.7.0 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
+            Text(L.t("版本 0.7.1 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
+                     "Version 0.7.1 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 Link("GitHub · zlizpro", destination: URL(string: "https://github.com/zlizpro")!)
