@@ -948,13 +948,30 @@ final class AppModel: ObservableObject {
         }.resume()
     }
 
+    private static func versionTuple(_ s: String) -> [Int] {
+        s.split(separator: ".").map { Int($0.prefix(while: { $0.isNumber })) ?? 0 }
+    }
+
+    private static func versionIsNewer(_ a: String, than b: String) -> Bool {
+        let x = versionTuple(a), y = versionTuple(b)
+        for i in 0..<max(x.count, y.count) {
+            let xv = i < x.count ? x[i] : 0
+            let yv = i < y.count ? y[i] : 0
+            if xv != yv { return xv > yv }
+        }
+        return false
+    }
+
     /// Called on the main queue with the latest release tag (e.g. "v0.3.2").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
         let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.2"
-        let msg = latest == cur ? L.t("已是最新版本", "Already up to date")
-            : L.t("发现新版本 \(latest)", "New version available: \(latest)")
-        if latest != cur {
+        // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
+        // still point at the previous release right after a publish).
+        let hasNew = AppModel.versionIsNewer(latest, than: cur)
+        let msg = hasNew ? L.t("发现新版本 \(latest)", "New version available: \(latest)")
+            : L.t("已是最新版本", "Already up to date")
+        if hasNew {
             Notifier.notify(title: AppIdentity.name, body: L.t("发现新版本 \(latest)（当前 \(cur)）", "New version \(latest) available (current \(cur))"))
         }
         updateChecking = false
