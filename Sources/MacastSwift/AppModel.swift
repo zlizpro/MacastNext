@@ -230,7 +230,10 @@ final class AppModel: ObservableObject {
     func start() {
         guard !isRunning else { return }
         let s = store.settings
-        let serverHeader = "Darwin/\(ProcessInfo.processInfo.operatingSystemVersionString) UPnP/1.0 MacastNext/0.3"
+        // HTTP/UPnP header values must be US-ASCII: operatingSystemVersionString is localized
+        // ("版本27.3（版号26C62）" on zh systems) and can make client UPnP parsers drop the reply.
+        let osv = ProcessInfo.processInfo.operatingSystemVersion
+        let serverHeader = "Darwin/\(osv.majorVersion).\(osv.minorVersion).\(osv.patchVersion) UPnP/1.0 MacastNext/0.3"
 
         let gena = GENAEventPump()
         let engine = makeEngine()
