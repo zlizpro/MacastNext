@@ -24,6 +24,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { @MainActor in SettingsWindowController.shared.show() }
             }
         }
+        // Test hook: menupanel — show MenuBarView in a plain window (for screenshots when the status item is hidden)
+        if dbg.contains("menupanel") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                let hc = NSHostingController(rootView: MenuBarView().environmentObject(AppModel.shared))
+                let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 420),
+                                 styleMask: [.titled, .closable], backing: .buffered, defer: false)
+                w.title = "MenuPanelTest"
+                w.contentViewController = hc
+                let fit = hc.view.fittingSize
+                w.setContentSize(NSSize(width: 320, height: max(200, fit.height)))
+                w.center()
+                w.makeKeyAndOrderFront(nil)
+                Log.shared.info("debug: menupanel window shown size=\(fit)")
+            }
+        }
         // Test hook: statustest — open the popover programmatically and log whether it showed.
         if dbg.contains("statustest") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {

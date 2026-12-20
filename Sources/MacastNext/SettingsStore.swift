@@ -28,6 +28,7 @@ struct AppSettings: Codable, Sendable {
 
     // --- added 2026-12-20 (settings page completion) ---
     var startAtLogin: Bool = false
+    var autoStartCast: Bool = true              // begin receiving (start casting) right after launch
     var menuBarIconStyle: String = "template"   // template (monochrome glyph) | color (app icon)
     var language: String = "system"             // system | zh | en
     var appearance: String = "system"           // system | light | dark  (NSApp.appearance)
@@ -47,7 +48,7 @@ struct AppSettings: Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case friendlyName, uuid, port, defaultVolume, ontop, hwdecEnabled, player, webAutoCopy
-        case startAtLogin, menuBarIconStyle, language, appearance, playerWindowSize, playerWindowPosition, mpvPath, castEnabled, nvaEnabled, airplayEnabled, localSendEnabled
+        case startAtLogin, autoStartCast, menuBarIconStyle, language, appearance, playerWindowSize, playerWindowPosition, mpvPath, castEnabled, nvaEnabled, airplayEnabled, localSendEnabled
         case autoCheckUpdate, forceDedicatedGPU, blockedInterfaces, additionalInterfaces, photoInterval
     }
 
@@ -66,6 +67,7 @@ struct AppSettings: Codable, Sendable {
         player = try c.decodeIfPresent(String.self, forKey: .player) ?? PlayerKind.embedded.rawValue
         webAutoCopy = try c.decodeIfPresent(Bool.self, forKey: .webAutoCopy) ?? true
         startAtLogin = try c.decodeIfPresent(Bool.self, forKey: .startAtLogin) ?? false
+        autoStartCast = try c.decodeIfPresent(Bool.self, forKey: .autoStartCast) ?? true
         menuBarIconStyle = try c.decodeIfPresent(String.self, forKey: .menuBarIconStyle) ?? "template"
         language = try c.decodeIfPresent(String.self, forKey: .language) ?? "system"
         appearance = try c.decodeIfPresent(String.self, forKey: .appearance) ?? "system"

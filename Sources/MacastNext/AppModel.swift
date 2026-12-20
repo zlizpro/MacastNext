@@ -461,6 +461,10 @@ final class AppModel: ObservableObject {
     func startIfNeeded() {
         guard !didStart else { return }
         didStart = true
+        if !store.settings.autoStartCast {
+            Log.shared.info("launch: autoStartCast=false → started idle (menu bar only); click 开始投屏 to receive")
+            return
+        }
         start()
     }
 
@@ -1115,6 +1119,13 @@ final class AppModel: ObservableObject {
         if isRunning { stop(); start() }
     }
 
+    /// 启动后是否自动开始接收投屏（关闭 = 只驻留菜单栏图标，手动点「开始投屏」）。
+    func setAutoStartCast(_ on: Bool) {
+        store.update { $0.autoStartCast = on }
+        settings = store.settings
+        Log.shared.info("autoStartCast → \(on)")
+    }
+
     func setStartAtLogin(_ on: Bool) {
         store.update { $0.startAtLogin = on }
         settings = store.settings
@@ -1242,10 +1253,10 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.7.2").
+    /// Called on the main queue with the latest release tag (e.g. "v0.7.3").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.2"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.3"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)

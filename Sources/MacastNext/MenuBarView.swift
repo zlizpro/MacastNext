@@ -45,63 +45,60 @@ struct MenuBarView: View {
             .keyboardShortcut("p", modifiers: .command)
 
             if model.isRunning {
-                HStack(spacing: 8) {
-                    Text(L.t("接收协议", "Protocol")).font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Picker("", selection: protocolSelection) {
-                        Text("DLNA").tag("dlna")
-                        Text("DLNA + Cast").tag("dlna+cast")
-                        Text("DLNA + AirPlay").tag("dlna+airplay")
-                        Text("DLNA + NVA").tag("dlna+nva")
-                        Text("DLNA + Cast + AirPlay").tag("dlna+cast+airplay")
-                        Text("DLNA + Cast + NVA").tag("dlna+cast+nva")
-                        Text("DLNA + AirPlay + NVA").tag("dlna+airplay+nva")
-                        Text("DLNA + Cast + AirPlay + NVA").tag("dlna+cast+airplay+nva")
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(width: 170)
-                }
-
-                HStack(spacing: 8) {
-                    Text(L.t("文件传送（LocalSend）", "File transfer (LocalSend)")).font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L.t("消息 / 发文件…", "Messages / Files…")) { MessageWindowController.shared.show() }
-                        .controlSize(.small)
-                    Toggle("", isOn: Binding(get: { model.settings.localSendEnabled }, set: { model.setLocalSend($0) }))
-                        .labelsHidden()
-                }
-
-                HStack(spacing: 8) {
-                    Text(L.t("播放器", "Player")).font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Picker("", selection: Binding(get: { model.playerKind }, set: { model.setPlayer($0) })) {
-                        ForEach(PlayerKind.allCases, id: \.self) { k in
-                            Text(k.title).tag(k)
+                VStack(spacing: 8) {
+                    settingRow(L.t("接收协议", "Protocol")) {
+                        Picker("", selection: protocolSelection) {
+                            Text("DLNA").tag("dlna")
+                            Text("DLNA + Cast").tag("dlna+cast")
+                            Text("DLNA + AirPlay").tag("dlna+airplay")
+                            Text("DLNA + NVA").tag("dlna+nva")
+                            Text("DLNA + Cast + AirPlay").tag("dlna+cast+airplay")
+                            Text("DLNA + Cast + NVA").tag("dlna+cast+nva")
+                            Text("DLNA + AirPlay + NVA").tag("dlna+airplay+nva")
+                            Text("DLNA + Cast + AirPlay + NVA").tag("dlna+cast+airplay+nva")
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(width: 170)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(width: 150)
-                }
-
-                if model.liveChannels.isEmpty {
-                    Text(L.t("直播列表为空：设置 → 直播 里添加频道", "Live list is empty: add channels in Settings → Live"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                } else {
-                    HStack(spacing: 8) {
-                        Text(L.t("直播频道", "Live channel")).font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        Picker("", selection: liveSelection) {
-                            Text(L.t("选择频道…", "Pick a channel…")).tag(String?.none)
-                            ForEach(model.liveChannels, id: \.id) { ch in
-                                Text(ch.title).tag(Optional(ch.url))
+                    settingRow(L.t("文件传送", "File transfer"), subtitle: "LocalSend") {
+                        Toggle("", isOn: Binding(get: { model.settings.localSendEnabled }, set: { model.setLocalSend($0) }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .frame(width: 170, alignment: .trailing)
+                    }
+                    settingRow(L.t("播放器", "Player")) {
+                        Picker("", selection: Binding(get: { model.playerKind }, set: { model.setPlayer($0) })) {
+                            ForEach(PlayerKind.allCases, id: \.self) { k in
+                                Text(k.title).tag(k)
                             }
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
                         .frame(width: 170)
+                    }
+                    if model.liveChannels.isEmpty {
+                        Text(L.t("直播列表为空：设置 → 直播 里添加频道", "Live list is empty: add channels in Settings → Live"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        settingRow(L.t("直播频道", "Live channel")) {
+                            Picker("", selection: liveSelection) {
+                                Text(L.t("选择频道…", "Pick a channel…")).tag(String?.none)
+                                ForEach(model.liveChannels, id: \.id) { ch in
+                                    Text(ch.title).tag(Optional(ch.url))
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .frame(width: 170)
+                        }
+                    }
+                    settingRow(L.t("消息 / 发文件", "Messages / Files")) {
+                        Button(L.t("打开窗口…", "Open…")) { MessageWindowController.shared.show() }
+                            .controlSize(.small)
+                            .frame(width: 170, alignment: .trailing)
                     }
                 }
             }
@@ -184,6 +181,22 @@ struct MenuBarView: View {
         }
         .padding(14)
         .frame(width: 320)
+    }
+
+    /// One tidy settings row: caption label (+ optional tiny subtitle) on the left, control on the right.
+    @ViewBuilder
+    private func settingRow<Control: View>(_ title: String, subtitle: String? = nil,
+                                           @ViewBuilder _ control: () -> Control) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.caption).foregroundStyle(.secondary)
+                if let s = subtitle {
+                    Text(s).font(.system(size: 9)).foregroundStyle(.tertiary)
+                }
+            }
+            Spacer(minLength: 6)
+            control()
+        }
     }
 
     /// Protocol picker: DLNA always on, plus any combination of Cast / AirPlay / NVA (哔哩必连).

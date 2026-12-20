@@ -64,6 +64,17 @@ struct SettingsView: View {
                 Toggle("", isOn: Binding(get: { model.settings.startAtLogin }, set: { model.setStartAtLogin($0) }))
                     .labelsHidden()
             }
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L.t("启动后自动开始投屏", "Start casting on launch"))
+                    Text(L.t("关闭后只显示菜单栏图标，需要手动点「开始投屏」",
+                             "Off: menu bar icon only — click “Start casting” manually"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Toggle("", isOn: Binding(get: { model.settings.autoStartCast }, set: { model.setAutoStartCast($0) }))
+                    .labelsHidden()
+            }
             Divider()
             HStack {
                 Text(L.t("菜单栏图标", "Menu bar icon"))
@@ -400,8 +411,8 @@ struct SettingsView: View {
                 .interpolation(.high)
                 .frame(width: 60, height: 60)
             Text(AppIdentity.name).font(.title2.bold())
-            Text(L.t("版本 0.7.2 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
-                     "Version 0.7.2 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
+            Text(L.t("版本 0.7.3 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
+                     "Version 0.7.3 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 Link("GitHub · zlizpro", destination: URL(string: "https://github.com/zlizpro")!)
