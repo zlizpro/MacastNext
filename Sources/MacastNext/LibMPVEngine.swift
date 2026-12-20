@@ -271,6 +271,9 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
                 self.windowController?.hidePhoto()
                 let st = SettingsStore.shared.settings
                 self.windowController?.applyGeometry(size: st.playerWindowSize, position: st.playerWindowPosition)
+                // Photos have no mpv playback → no MPV_EVENT_IDLE; hide the window explicitly
+                // (a Stop from the phone / 断开投播 must close the photo window like external mpv).
+                self.windowController?.hideWindow()
             }
             return
         }

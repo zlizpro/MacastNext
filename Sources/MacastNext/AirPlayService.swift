@@ -9,6 +9,9 @@ import Foundation
 final class AirPlayService {
     private var proc: Process?
     private(set) var running = false
+    private var desiredName: String?              // non-nil while AirPlay should be running
+    private var restartItem: DispatchWorkItem?
+    private var recentExits: [Date] = []
 
     static func resolveBinary() -> String? {
         let home = NSHomeDirectory()
@@ -33,9 +36,21 @@ final class AirPlayService {
         NSHomeDirectory() + "/Library/Application Support/MacastNext/airplay_cover.art"
     }
 
-    /// Launch uxplay advertising `name` as the AirPlay receiver name.
+    /// Launch uxplay advertising `name` as the AirPlay receiver name (restarts if it dies).
     func start(name: String) {
-        stop()
+        desiredName = name
+        recentExits.removeAll()
+        restartItem?.cancel()
+        restartItem = nil
+        launch(name: name)
+    }
+
+    private func launch(name: String) {
+        if let old = proc {
+            proc = nil
+            running = false
+            if old.isRunning { old.terminate() }
+        }
         guard let bin = Self.resolveBinary() else {
             Log.shared.error("AirPlay (uxplay) binary not found — bundle Resources/bin/uxplay, ~/dev/uxplay-src/uxplay, /opt/homebrew/bin/uxplay")
             return
@@ -85,7 +100,9 @@ final class AirPlayService {
         p.terminationHandler = { [weak self] proc in
             Log.shared.info("AirPlay (uxplay) exited status=\(proc.terminationStatus)")
             DispatchQueue.main.async {
-                if self?.proc === proc { self?.proc = nil; self?.running = false }
+                guard let self = self else { return }
+                if self.proc === proc { self.proc = nil; self.running = false }
+                self.scheduleRestartIfDesired()
             }
         }
         do {
@@ -95,10 +112,35 @@ final class AirPlayService {
             Log.shared.info("AirPlay (uxplay) started pid=\(p.processIdentifier) bin=\(bin) name=\(name)")
         } catch {
             Log.shared.error("AirPlay (uxplay) launch failed: \(error.localizedDescription)")
+            scheduleRestartIfDesired()
         }
     }
 
+    /// UxPlay occasionally exits by itself (status 0 after a client session) — bring it back
+    /// while AirPlay is enabled, like the mpv engine auto-restart. Give up after 5 exits/min.
+    private func scheduleRestartIfDesired() {
+        guard let name = desiredName, proc == nil else { return }
+        let now = Date()
+        recentExits = recentExits.filter { now.timeIntervalSince($0) < 60 } + [now]
+        if recentExits.count > 5 {
+            Log.shared.error("AirPlay (uxplay) keeps exiting (\(recentExits.count)/min) — giving up")
+            desiredName = nil
+            return
+        }
+        restartItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self = self, let n = self.desiredName, self.proc == nil else { return }
+            Log.shared.info("AirPlay (uxplay) exited unexpectedly — restarting")
+            self.launch(name: n)
+        }
+        restartItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: item)
+    }
+
     func stop() {
+        desiredName = nil
+        restartItem?.cancel()
+        restartItem = nil
         guard let p = proc else { return }
         proc = nil
         running = false
