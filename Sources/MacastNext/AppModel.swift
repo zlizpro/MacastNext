@@ -19,6 +19,7 @@ final class AppModel: ObservableObject {
     @Published var localSendRunning = false
     @Published var localSendPort: UInt16 = 0
     @Published var messages: [ReceivedMessage] = []
+    @Published var localSendDevices: [LSDevice] = []
     @Published var uxplayAvailable = AirPlayService.isAvailable   // optional UxPlay component installed?
     @Published var uxplayInstalling = false
     @Published var uxplayInstallMessage: String?
@@ -597,6 +598,24 @@ final class AppModel: ObservableObject {
         if s.airplayEnabled { startAirPlayIfNeeded() }
         if s.localSendEnabled { startLocalSendIfNeeded() }
 
+        // dev/test hook: MACASTSWIFT_DEBUG=sendmsg:<device alias>:<text> → send a LocalSend message after discovery
+        if let dbg = ProcessInfo.processInfo.environment["MACASTSWIFT_DEBUG"], dbg.hasPrefix("sendmsg:") {
+            let parts = dbg.components(separatedBy: ":")
+            if parts.count >= 3 {
+                let targetAlias = parts[1]
+                let text = parts[2...].joined(separator: ":")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                    guard let self = self, let dev = self.localSendDevices.first(where: { $0.alias == targetAlias }) else {
+                        Log.shared.info("debug sendmsg: device \(targetAlias) not found (have \(self?.localSendDevices.map { $0.alias } ?? []))")
+                        return
+                    }
+                    self.sendMessage(text, to: dev) { ok, err in
+                        Log.shared.info("debug sendmsg → \(targetAlias) ok=\(ok) err=\(err)")
+                    }
+                }
+            }
+        }
+
         // Auto check updates at launch (Macast's "Auto Check Updates").
         if s.autoCheckUpdate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
@@ -803,6 +822,35 @@ final class AppModel: ObservableObject {
         saveMessages()
     }
 
+    func refreshLocalSendDevices() {
+        localSend?.refreshDevices()
+    }
+
+    /// 反向发消息：把文字发给选中的 LocalSend 设备（手机 LocalSend / 简传）。
+    func sendMessage(_ text: String, to device: LSDevice, completion: @escaping (Bool, String) -> Void) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { completion(false, ""); return }
+        guard let svc = localSend else {
+            completion(false, L.t("文件传送（LocalSend）未开启", "LocalSend is off"))
+            return
+        }
+        svc.sendMessage(text: trimmed, to: device) { [weak self] ok, err in
+            guard let self = self else { return }
+            if ok {
+                self.messages.append(ReceivedMessage(id: UUID(),
+                                                     from: L.t("我 → \(device.alias)", "Me → \(device.alias)"),
+                                                     text: trimmed, source: "localsend-sent", outgoing: true,
+                                                     at: Date()))
+                if self.messages.count > 100 { self.messages.removeFirst(self.messages.count - 100) }
+                self.saveMessages()
+                Log.shared.info("message sent → \(device.alias) (\(device.ip):\(device.port)) chars=\(trimmed.count)")
+                completion(true, "")
+            } else {
+                completion(false, err)
+            }
+        }
+    }
+
     // MARK: - 文件传送（LocalSend 兼容接收 + 网页上传）
 
     /// 手机浏览器上传页地址（示例 http://192.168.0.114:55680/files）。
@@ -825,6 +873,15 @@ final class AppModel: ObservableObject {
         }
         svc.onMessage = { [weak self] from, text in
             self?.receiveMessage(from: from, text: text, source: "localsend")
+        }
+        svc.onDevicesChanged = { [weak self] list in
+            guard let self = self else { return }
+            let sig = { (l: [LSDevice]) in l.map { "\($0.id)|\($0.alias)|\($0.ip):\($0.port)/\($0.proto)" }.joined(separator: ";") }
+            let changed = sig(list) != sig(self.localSendDevices)
+            self.localSendDevices = list
+            if changed {
+                Log.shared.info("LocalSend: devices → [\(list.map { "\($0.alias)@\($0.ip):\($0.port)/\($0.proto)" }.joined(separator: ", "))]")
+            }
         }
         svc.start()
         localSend = svc
@@ -1097,10 +1154,10 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.5.0").
+    /// Called on the main queue with the latest release tag (e.g. "v0.6.0").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.0"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.0"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)

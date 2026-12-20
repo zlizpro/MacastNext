@@ -15,6 +15,29 @@ import Security
 ///          temp file by HTTPServer for large bodies)
 ///     POST /api/localsend/v2/cancel?sessionId=
 /// Files land in ~/Downloads/幕投/ (FileInbox).
+/// A LocalSend peer discovered on the LAN.
+struct LSDevice: Identifiable, Equatable {
+    let id: String          // fingerprint
+    var alias: String
+    var ip: String
+    var port: Int
+    var proto: String       // "http" | "https"
+    var deviceType: String
+    var lastSeen: Date
+}
+
+/// Accepts self-signed certificates (LocalSend peers generate their cert on the fly).
+final class InsecureTLSDelegate: NSObject, URLSessionDelegate {
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        if let trust = challenge.protectionSpace.serverTrust {
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        } else {
+            completionHandler(.performDefaultHandling, nil)
+        }
+    }
+}
+
 final class LocalSendService {
     static let multicastGroup = "224.0.0.167"
     static let defaultPort: UInt16 = 53317
@@ -32,6 +55,12 @@ final class LocalSendService {
     var onIncoming: ((String, Int) -> Void)?
     /// Called on the main queue when a text message arrived (sender alias, text).
     var onMessage: ((String, String) -> Void)?
+    /// Called on the main queue whenever the discovered device list changes.
+    var onDevicesChanged: (([LSDevice]) -> Void)?
+
+    private var devices: [String: LSDevice] = [:]
+    private let devicesLock = NSLock()
+    private static let tlsDelegate = InsecureTLSDelegate()
 
     private struct Pending {
         let fileName: String
@@ -161,8 +190,9 @@ final class LocalSendService {
             guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
             let fp = obj["fingerprint"] as? String ?? ""
             if fp == fingerprint { continue }                  // our own announcement
-            guard (obj["announce"] as? Bool) == true else { continue }
             let peerIP = String(cString: inet_ntoa(from.sin_addr))
+            registerDevice(info: obj, ip: peerIP)              // announcements & replies both carry info
+            guard (obj["announce"] as? Bool) == true else { continue }
             let peerAlias = obj["alias"] as? String ?? "?"
             Log.shared.info("LocalSend: announce from \(peerIP) alias=\(peerAlias)")
             // reply via multicast (allowed by the spec as response transport)
@@ -240,6 +270,107 @@ final class LocalSendService {
         }
     }
 
+    // MARK: - Devices (discovered peers)
+
+    private func registerDevice(info: [String: Any], ip: String) {
+        let fp = info["fingerprint"] as? String ?? ""
+        guard !fp.isEmpty, fp != fingerprint else { return }
+        let alias = info["alias"] as? String ?? "?"
+        let type = info["deviceType"] as? String ?? "?"
+        devicesLock.lock()
+        let existing = devices[fp]
+        let port = (info["port"] as? NSNumber)?.intValue ?? existing?.port ?? Int(Self.defaultPort)
+        let proto = info["protocol"] as? String ?? existing?.proto ?? "https"
+        let now = Date()
+        if let old = existing, old.alias == alias, old.ip == ip, old.port == port, old.proto == proto,
+           now.timeIntervalSince(old.lastSeen) < 2 {
+            devicesLock.unlock()          // duplicate multicast copy within 2s → ignore
+            return
+        }
+        devices[fp] = LSDevice(id: fp, alias: alias, ip: ip, port: port, proto: proto,
+                               deviceType: type, lastSeen: now)
+        let list = devices.values.sorted { $0.lastSeen > $1.lastSeen }
+        devicesLock.unlock()
+        DispatchQueue.main.async { self.onDevicesChanged?(list) }
+    }
+
+    /// Re-announce ourselves and report the (pruned) device list.
+    func refreshDevices() {
+        let cutoff = Date().addingTimeInterval(-600)
+        devicesLock.lock()
+        devices = devices.filter { $0.value.lastSeen > cutoff }
+        let list = devices.values.sorted { $0.lastSeen > $1.lastSeen }
+        devicesLock.unlock()
+        DispatchQueue.main.async { self.onDevicesChanged?(list) }
+        if running { sendMulticast(announce: true) }
+    }
+
+    /// Send a text message to a peer: prepare-upload with one text/* file carrying `preview`
+    /// → receiver displays it and answers 204 (no upload). A 200 answer means the receiver
+    /// wants the bytes uploaded — we then upload the UTF-8 text.
+    func sendMessage(text: String, to device: LSDevice, completion: @escaping (Bool, String) -> Void) {
+        guard let url = URL(string: "\(device.proto)://\(device.ip):\(device.port)/api/localsend/v2/prepare-upload") else {
+            DispatchQueue.main.async { completion(false, "bad url") }
+            return
+        }
+        let fid = UUID().uuidString
+        let file: [String: Any] = ["id": fid, "fileName": fid + ".txt", "fileType": "text/plain",
+                                   "size": text.utf8.count, "preview": text]
+        let body: [String: Any] = ["info": deviceInfo(announce: nil), "files": [fid: file]]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
+            DispatchQueue.main.async { completion(false, "encode failed") }
+            return
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 8
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = bodyData
+        let session = URLSession(configuration: .ephemeral, delegate: Self.tlsDelegate, delegateQueue: nil)
+        session.dataTask(with: req) { data, resp, err in
+            session.finishTasksAndInvalidate()
+            if let err = err {
+                DispatchQueue.main.async { completion(false, err.localizedDescription) }
+                return
+            }
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            Log.shared.info("LocalSend: send message to \(device.alias) \(device.ip):\(device.port) (\(device.proto)) → HTTP \(code)")
+            switch code {
+            case 204:
+                DispatchQueue.main.async { completion(true, "") }
+            case 200:
+                guard let d = data,
+                      let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                      let sid = obj["sessionId"] as? String,
+                      let tokens = obj["files"] as? [String: String],
+                      let tok = tokens[fid],
+                      let upURL = URL(string: "\(device.proto)://\(device.ip):\(device.port)/api/localsend/v2/upload?sessionId=\(sid)&fileId=\(fid)&token=\(tok)") else {
+                    DispatchQueue.main.async { completion(true, "") }
+                    return
+                }
+                var ureq = URLRequest(url: upURL)
+                ureq.httpMethod = "POST"
+                ureq.timeoutInterval = 8
+                ureq.httpBody = Data(text.utf8)
+                ureq.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+                let s2 = URLSession(configuration: .ephemeral, delegate: Self.tlsDelegate, delegateQueue: nil)
+                s2.dataTask(with: ureq) { _, r2, e2 in
+                    s2.finishTasksAndInvalidate()
+                    let c2 = (r2 as? HTTPURLResponse)?.statusCode ?? 0
+                    DispatchQueue.main.async {
+                        completion(e2 == nil && c2 == 200, e2?.localizedDescription ?? "")
+                    }
+                }.resume()
+            case 401:
+                DispatchQueue.main.async { completion(false, L.t("对方开启了 PIN 验证", "Receiver requires a PIN")) }
+            case 403:
+                DispatchQueue.main.async { completion(false, L.t("对方拒收", "Rejected by receiver")) }
+            default:
+                DispatchQueue.main.async { completion(false, "HTTP \(code)") }
+            }
+        }.resume()
+    }
+
     // MARK: - HTTP API
 
     private func handle(_ req: HTTPRequest) -> HTTPResponse {
@@ -249,6 +380,7 @@ final class LocalSendService {
         case ("POST", "/api/localsend/v2/register"):
             if let obj = try? JSONSerialization.jsonObject(with: req.body) as? [String: Any] {
                 Log.shared.info("LocalSend: register from \(req.peerIP) alias=\(obj["alias"] as? String ?? "?")")
+                registerDevice(info: obj, ip: req.peerIP)
             }
             return Self.json(deviceInfo(announce: nil))
         case ("POST", "/api/localsend/v2/prepare-upload"):
