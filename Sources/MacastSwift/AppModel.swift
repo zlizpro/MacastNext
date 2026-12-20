@@ -1,0 +1,696 @@
+import Foundation
+import AppKit
+import Combine
+import ServiceManagement
+
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
+    @Published var isRunning = false
+    @Published var friendlyName: String
+    @Published var addressText = ""
+    @Published var nowPlaying: NowPlaying?
+    @Published var settings: AppSettings
+    @Published var playerKind: PlayerKind
+    @Published var liveChannels: [LiveChannel] = []
+    @Published var castPort: UInt16 = 0
+    @Published var updateStatus: String?
+    @Published var updateChecking = false
+    // cast-photo local slideshow (see PhotoCache)
+    @Published var photoMode = false      // current item is a cast photo
+    @Published var photoIndex = 0
+    @Published var photoCount = 0
+    @Published var photoAuto = false
+    private var photoTimer: Timer?
+    private var pendingPhotoURI = ""
+    private var pendingPhotoTitle = ""
+
+    private let store = SettingsStore.shared
+    private var http: HTTPServer?
+    private var ssdp: SSDPService?
+    private var engine: PlaybackEngine?
+    private var core: DLNACore?
+    private var gena: GENAEventPump?
+    private let castService = CastService()
+    private var nva: NVAManager?
+    private var didStart = false
+
+    private init() {
+        settings = store.settings
+        friendlyName = store.settings.friendlyName
+        playerKind = PlayerKind(rawValue: store.settings.player) ?? .mpv
+        liveChannels = LivePlaylist.loadChannels()
+        Log.shared.info("live channels loaded: \(liveChannels.count)")
+    }
+
+    // MARK: - engine factory
+
+    private func makeEngine() -> PlaybackEngine {
+        let s = store.settings
+        let mpvPath = s.mpvPath.isEmpty ? nil : s.mpvPath
+        switch PlayerKind(rawValue: s.player) ?? .mpv {
+        case .embedded:
+            return LibMPVEngine(ontop: s.ontop, hwdecEnabled: s.hwdecEnabled, forceDedicated: s.forceDedicatedGPU)
+        case .mpv, .live:
+            return MPVProcessEngine(backend: .mpv, ontop: s.ontop, hwdecEnabled: s.hwdecEnabled, mpvPath: mpvPath)
+        case .iina:
+            return MPVProcessEngine(backend: .iina, ontop: s.ontop, hwdecEnabled: s.hwdecEnabled)
+        case .browser:
+            return BrowserEngine(autoCopy: { SettingsStore.shared.settings.webAutoCopy })
+        }
+    }
+
+    private func wireEngine(_ engine: PlaybackEngine, core: DLNACore) {
+        engine.onEvent = { ev in
+            if case .error(let message) = ev {
+                Notifier.notify(title: "Macast V2", body: message)
+            }
+            Task { await core.ingest(ev) }
+        }
+    }
+
+    /// HUD photo-slideshow buttons (embedded libmpv window) → AppModel.
+    private func attachPhotoCallbacks(_ engine: PlaybackEngine) {
+        guard let le = engine as? LibMPVEngine else { return }
+        le.onPhotoPrev = { [weak self] in self?.photoStep(-1) }
+        le.onPhotoNext = { [weak self] in self?.photoStep(1) }
+        le.onPhotoToggleAuto = { [weak self] in self?.togglePhotoAuto() }
+    }
+
+    // MARK: - cast-photo local slideshow
+
+    /// (main) SetAVTransportURI arrived: image → photo mode; video/audio → leave photo mode.
+    func noteCastMedia(uri: String, meta: String, title: String) {
+        let image = PhotoCache.isImageLike(uri: uri, meta: meta)
+        if image {
+            photoMode = true
+            pendingPhotoURI = uri
+            pendingPhotoTitle = title
+            photoCount = PhotoCache.shared.files().count
+        } else {
+            pendingPhotoURI = ""
+            if photoMode { photoMode = false; stopPhotoTimer() }
+        }
+        syncPhotoHUD()
+    }
+
+    /// (main) a cast photo was downloaded into the local cache — it is the newest (= current) one.
+    /// If it was the pending SetAVTransportURI photo, play the cached local copy now (single fetch).
+    func photoCached(_ local: URL) {
+        let files = PhotoCache.shared.files()
+        photoCount = files.count
+        if let idx = files.firstIndex(of: local) { photoIndex = idx }
+        if !pendingPhotoURI.isEmpty, let core = core {
+            let title = pendingPhotoTitle.isEmpty ? (L.t("相册照片 ", "Photo ") + "\(photoIndex + 1)/\(photoCount)") : pendingPhotoTitle
+            pendingPhotoURI = ""
+            pendingPhotoTitle = ""
+            photoMode = true
+            Task { await core.playLocalPhoto(path: local.path, title: title) }
+        }
+        if photoMode { syncPhotoHUD() }
+        if photoAuto { schedulePhotoTimer() }
+    }
+
+    /// (main) photo cache download failed → let the engine load the remote URL directly.
+    func photoCacheFailed(_ uri: String) {
+        guard uri == pendingPhotoURI, let core = core else { return }
+        pendingPhotoURI = ""
+        pendingPhotoTitle = ""
+        Task { await core.playRemoteAsIs() }
+    }
+
+    private func updateNowPlaying(_ np: NowPlaying?) {
+        nowPlaying = np
+        let stopped = np == nil || np?.transport == .stopped
+        if stopped && photoMode {
+            photoMode = false
+            stopPhotoTimer()
+            syncPhotoHUD()
+        }
+    }
+
+    /// 上一张 / 下一张 over the locally cached cast photos (wraps around).
+    func photoStep(_ delta: Int) {
+        let files = PhotoCache.shared.files()
+        guard !files.isEmpty, let core = core else { return }
+        let n = ((photoIndex + delta) % files.count + files.count) % files.count
+        photoIndex = n
+        photoCount = files.count
+        photoMode = true
+        let title = L.t("相册照片 ", "Photo ") + "\(n + 1)/\(files.count)"
+        Task { await core.playLocalPhoto(path: files[n].path, title: title) }
+        syncPhotoHUD()
+        if photoAuto { schedulePhotoTimer() }
+    }
+
+    func togglePhotoAuto() {
+        photoAuto.toggle()
+        if photoAuto { schedulePhotoTimer() } else { stopPhotoTimer() }
+        syncPhotoHUD()
+    }
+
+    private func schedulePhotoTimer() {
+        photoTimer?.invalidate()
+        photoTimer = nil
+        guard photoAuto, photoMode else { return }
+        let iv = TimeInterval(max(1, min(60, settings.photoInterval)))
+        photoTimer = Timer.scheduledTimer(withTimeInterval: iv, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.photoStep(1) }
+        }
+    }
+
+    private func stopPhotoTimer() {
+        photoTimer?.invalidate()
+        photoTimer = nil
+    }
+
+    private func syncPhotoHUD() {
+        if let e = engine as? LibMPVEngine {
+            e.setPhotoHUD(mode: photoMode, index: photoIndex, count: photoCount, auto: photoAuto)
+        }
+    }
+
+    func setPhotoInterval(_ v: Int) {
+        let clamped = max(1, min(60, v))
+        store.update { $0.photoInterval = clamped }
+        settings = store.settings
+        if photoAuto { schedulePhotoTimer() }
+    }
+
+    /// Hot-swap the playback engine (HTTP/SSDP/DLNACore keep running): like Macast's
+    /// `reloadPlayer()`, the current item resumes from its position with the new settings.
+    private func softReloadEngine() {
+        guard isRunning, let core = core else { return }
+        let old = engine
+        old?.onEvent = nil
+        old?.shutdown()
+        engine = nil
+        Task {
+            let snap = await core.playbackSnapshot()
+            let resuming = !snap.url.isEmpty && (snap.transport == .playing || snap.transport == .pausedPlayback)
+            let newEngine = makeEngine()
+            wireEngine(newEngine, core: core)
+            engine = newEngine
+            attachPhotoCallbacks(newEngine)
+            syncPhotoHUD()
+            await core.engineReloaded(resuming: resuming)
+            await core.attach(engine: newEngine, defaultVolume: snap.volume)
+            newEngine.start()
+            if resuming {
+                Log.shared.info("engine reload: resume \(snap.url.prefix(80)) at \(String(format: "%.1f", snap.position))s state=\(snap.transport.rawValue)")
+                newEngine.load(url: snap.url, start: String(format: "%.1f", snap.position), title: snap.title)
+                if snap.transport == .pausedPlayback { newEngine.pause() }
+            }
+        }
+    }
+
+    func startIfNeeded() {
+        guard !didStart else { return }
+        didStart = true
+        start()
+    }
+
+    func start() {
+        guard !isRunning else { return }
+        let s = store.settings
+        let serverHeader = "Darwin/\(ProcessInfo.processInfo.operatingSystemVersionString) UPnP/1.0 MacastV2/0.2"
+
+        let gena = GENAEventPump()
+        let engine = makeEngine()
+        let core = DLNACore()
+        let nvaManager = NVAManager()
+        let router = Router(core: core, gena: gena, friendlyName: s.friendlyName, uuid: s.uuid, serverHeader: serverHeader)
+        router.nvaEnabled = s.nvaEnabled
+        router.nva = s.nvaEnabled ? nvaManager : nil
+        router.onCastForward = { [weak core] action, url, title in
+            guard let core = core else { return }
+            switch action {
+            case "load":
+                Task { await core.playFromUI(url: url, title: title.isEmpty ? "Cast" : title) }
+            case "stop":
+                Task { _ = await core.handle(service: "AVTransport", action: "Stop", params: [:]) }
+            default:
+                break
+            }
+        }
+        router.onSaveSettings = { json in
+            let sem = DispatchSemaphore(value: 0)
+            var result = (false, "not available")
+            DispatchQueue.main.async {
+                result = AppModel.shared.applySettingsJSON(json)
+                sem.signal()
+            }
+            sem.wait()
+            return result
+        }
+        let http = HTTPServer(serverHeader: serverHeader) { req in router.handle(req) }
+
+        do {
+            try http.start(preferredPort: s.port)
+        } catch {
+            // Macast's AutoPortServer: a busy fixed port falls back to an automatic port and the
+            // new port is written back to the settings.
+            if s.port != 0 {
+                Log.shared.error("HTTP server failed on fixed port \(s.port) (\(error)) → falling back to an automatic port")
+                do {
+                    try http.start(preferredPort: 0)
+                } catch {
+                    Log.shared.error("HTTP server failed: \(error)")
+                    addressText = L.t("启动失败: ", "Failed to start: ") + "\(error)"
+                    return
+                }
+                store.update { $0.port = http.port }
+                settings = store.settings
+                Log.shared.info("port changed \(s.port) → \(http.port) (saved)")
+                Notifier.notify(title: "Macast V2",
+                                body: L.t("端口 \(s.port) 被占用，已改用 \(http.port)", "Port \(s.port) is busy — switched to \(http.port)"))
+            } else {
+                Log.shared.error("HTTP server failed: \(error)")
+                addressText = L.t("启动失败: ", "Failed to start: ") + "\(error)"
+                Notifier.notify(title: "Macast V2", body: L.t("服务启动失败: ", "Failed to start: ") + "\(error)")
+                return
+            }
+        }
+
+        _ = UserScripts.dir   // make sure ~/Library/Application Support/MacastSwift/scripts exists
+
+        let ssdp = SSDPService(uuid: s.uuid, httpPort: http.port, server: serverHeader)
+        ssdp.start()
+
+        wireEngine(engine, core: core)
+        attachPhotoCallbacks(engine)
+        if s.nvaEnabled {
+            nvaManager.start(core: core)
+            Task {
+                await core.setNVAHooks(
+                    onTransport: { state in
+                        DispatchQueue.global().async { nvaManager.onTransportChange(state) }
+                    },
+                    onProgress: { pos, dur in
+                        DispatchQueue.global().async { nvaManager.onProgress(position: pos, duration: dur) }
+                    }
+                )
+            }
+        }
+        Task { await gena.setSnapshotProvider { service in await core.snapshot(service: service) } }
+        Task {
+            await core.setHandlers(
+                onChange: { _, values in
+                    Task { await gena.note(changes: values) }
+                },
+                onDisplay: { np in
+                    DispatchQueue.main.async { AppModel.shared.updateNowPlaying(np) }
+                }
+            )
+            await core.attach(engine: engine, defaultVolume: s.defaultVolume)
+            await core.setCastMediaHandler { uri, meta, title in
+                Task { @MainActor in AppModel.shared.noteCastMedia(uri: uri, meta: meta, title: title) }
+                PhotoCache.shared.enqueue(uri: uri, meta: meta, onAdded: { local in
+                    Task { @MainActor in AppModel.shared.photoCached(local) }
+                }, onFailed: { failedURI in
+                    Task { @MainActor in AppModel.shared.photoCacheFailed(failedURI) }
+                })
+            }
+        }
+        engine.start()
+
+        self.http = http
+        self.ssdp = ssdp
+        self.engine = engine
+        self.core = core
+        self.gena = gena
+        self.nva = s.nvaEnabled ? nvaManager : nil
+        isRunning = true
+
+        let ips = getIPv4Interfaces().map { $0.ip }
+        addressText = "\(ips.isEmpty ? "127.0.0.1" : ips.joined(separator: "/")):\(http.port) · DLNA"
+        Log.shared.info("MacastSwift started http=\(http.port) name=\(s.friendlyName) player=\(s.player)")
+
+        if s.castEnabled { startCastIfNeeded() }
+
+        // Auto check updates at launch (Macast's "Auto Check Updates").
+        if s.autoCheckUpdate {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                self?.checkForUpdates()
+            }
+        }
+
+        // Test hooks: MACASTSWIFT_DEBUG=playlive<N>,softreload<seconds>,forceifacecheck
+        if let dbg = ProcessInfo.processInfo.environment["MACASTSWIFT_DEBUG"] {
+            for cmd in dbg.split(separator: ",").map(String.init) {
+                if cmd.hasPrefix("playlive") {
+                    let idx = Int(cmd.dropFirst("playlive".count)) ?? 0
+                    if idx >= 0 && idx < liveChannels.count {
+                        let ch = liveChannels[idx]
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.playLive(ch) }
+                    }
+                } else if cmd.hasPrefix("softreload") {
+                    let delay = Double(cmd.dropFirst("softreload".count)) ?? 2
+                    Log.shared.info("debug: softreload in \(delay)s")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.softReloadEngine() }
+                } else if cmd == "forceifacecheck" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                        Log.shared.info("debug: forceifacecheck")
+                        self?.ssdp?.debugForceInterfaceCheck()
+                    }
+                } else if cmd == "phototest" {
+                    // timeline for the cast-photo slideshow test: prev at +7s, auto on at +9s, off at +27s
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in
+                        Log.shared.info("debug: phototest prev")
+                        self?.photoStep(-1)
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in
+                        Log.shared.info("debug: phototest auto ON")
+                        self?.togglePhotoAuto()
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 27) { [weak self] in
+                        Log.shared.info("debug: phototest auto OFF")
+                        self?.togglePhotoAuto()
+                    }
+                } else if cmd == "notifytest" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                        Log.shared.info("debug: notifytest")
+                        Notifier.notify(title: "Macast V2", body: L.t("测试通知：投屏服务运行中", "Test notification: casting service is running"))
+                    }
+                }
+            }
+        }
+    }
+
+    func stop() {
+        guard isRunning else { return }
+        ssdp?.stop()
+        castService.stop()
+        castPort = 0
+        nva?.stop()
+        nva = nil
+        engine?.onEvent = nil
+        engine?.shutdown()
+        http?.stop()
+        ssdp = nil
+        engine = nil
+        http = nil
+        core = nil
+        gena = nil
+        isRunning = false
+        nowPlaying = nil
+        photoMode = false
+        stopPhotoTimer()
+        syncPhotoHUD()
+        Log.shared.info("MacastSwift stopped")
+    }
+
+    func toggle() {
+        if isRunning { stop() } else { start() }
+    }
+
+    /// Quit from the menu bar button: synchronous cleanup (byebye + mpv quit) then hard exit.
+    /// NSApp.terminate(nil) from inside the MenuBarExtra popover does not reliably exit,
+    /// so the menu uses this directly; applicationWillTerminate covers the other quit paths.
+    func quitNow() -> Never {
+        Log.shared.info("quit requested from menu")
+        stopSync()
+        exit(0)
+    }
+
+    /// Fast, synchronous teardown used from signal handlers before exit(0).
+    func stopSync() {
+        ssdp?.stop()
+        castService.stop()
+        nva?.stop()
+        engine?.shutdownSync()
+        http?.stop()
+        Log.shared.info("MacastSwift stopSync done")
+    }
+
+    // MARK: - Google Cast (external Go cast-receiver)
+
+    private func startCastIfNeeded() {
+        guard store.settings.castEnabled, let http = http else { return }
+        castService.start(name: settings.friendlyName,
+                          id: settings.uuid,
+                          forwardURL: "http://127.0.0.1:\(http.port)/cast-forward")
+        castPort = castService.port
+    }
+
+    func setCast(_ on: Bool) {
+        guard on != store.settings.castEnabled else { return }
+        store.update { $0.castEnabled = on }
+        settings = store.settings
+        if on {
+            startCastIfNeeded()
+        } else {
+            castService.stop()
+            castPort = 0
+        }
+    }
+
+    /// NVA (哔哩必连) adds a NirvanaControl service to the device description → restart the server.
+    func setNVA(_ on: Bool) {
+        guard on != store.settings.nvaEnabled else { return }
+        store.update { $0.nvaEnabled = on }
+        settings = store.settings
+        Log.shared.info("NVA → \(on)")
+        if isRunning { stop(); start() }
+    }
+
+    // MARK: - settings mutations
+
+    func applyName(_ newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != store.settings.friendlyName else { return }
+        store.update { $0.friendlyName = trimmed }
+        settings = store.settings
+        friendlyName = trimmed
+        if isRunning { stop(); start() }
+    }
+
+    /// Both ontop and hwdec are engine launch options → hot reload (keeps playing from position).
+    func setOntop(_ on: Bool) {
+        store.update { $0.ontop = on }
+        settings = store.settings
+        if isRunning { softReloadEngine() }
+    }
+
+    func setHwdec(_ on: Bool) {
+        store.update { $0.hwdecEnabled = on }
+        settings = store.settings
+        if isRunning { softReloadEngine() }
+    }
+
+    func setForceDedicatedGPU(_ on: Bool) {
+        store.update { $0.forceDedicatedGPU = on }
+        settings = store.settings
+        if isRunning { softReloadEngine() }
+    }
+
+    func setAutoCheckUpdate(_ on: Bool) {
+        store.update { $0.autoCheckUpdate = on }
+        settings = store.settings
+    }
+
+    /// Finder → the config directory (settings.json, live.m3u8, macast.ass, watch_later…).
+    func openConfigDirectory() {
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/MacastSwift", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(dir)
+    }
+
+    func setDefaultVolume(_ v: Int) {
+        let c = max(0, min(100, v))
+        store.update { $0.defaultVolume = c }
+        settings = store.settings
+        if let core = core {
+            Task { _ = await core.handle(service: "RenderingControl", action: "SetVolume",
+                                         params: ["DesiredVolume": String(c)]) }
+        }
+    }
+
+    /// Switch player backend at runtime: swap the engine without touching HTTP/SSDP.
+    func setPlayer(_ kind: PlayerKind) {
+        guard kind != playerKind else { return }
+        store.update { $0.player = kind.rawValue }
+        settings = store.settings
+        playerKind = kind
+        Log.shared.info("player → \(kind.rawValue)")
+        softReloadEngine()
+    }
+
+    func setWebAutoCopy(_ on: Bool) {
+        store.update { $0.webAutoCopy = on }
+        settings = store.settings
+    }
+
+    /// Apply a full settings JSON from the web admin (POST / save-launch-param).
+    /// Same semantics as Macast's `Setting.restart()`: save + restart the service.
+    func applySettingsJSON(_ json: String) -> (Bool, String) {
+        guard let data = json.data(using: .utf8),
+              let new = try? JSONDecoder().decode(AppSettings.self, from: data) else {
+            Log.shared.error("web admin: settings JSON decode failed")
+            return (false, "json format error")
+        }
+        store.replace(new)
+        settings = store.settings
+        friendlyName = settings.friendlyName
+        playerKind = PlayerKind(rawValue: settings.player) ?? playerKind
+        Log.shared.info("web admin: settings replaced (player=\(settings.player) port=\(settings.port))")
+        if isRunning { stop(); start() } else { start() }
+        return (true, "success")
+    }
+
+    // MARK: - settings page completion (2026-12-20)
+
+    /// HTTP port: 0 = auto (system-assigned), otherwise a fixed port.
+    func setPort(_ port: UInt16) {
+        let v: UInt16 = port == 0 ? 0 : max(1024, port)
+        guard v != store.settings.port else { return }
+        store.update { $0.port = v }
+        settings = store.settings
+        Log.shared.info("port → \(v == 0 ? "auto" : String(v))")
+        if isRunning { stop(); start() }
+    }
+
+    func setStartAtLogin(_ on: Bool) {
+        store.update { $0.startAtLogin = on }
+        settings = store.settings
+        do {
+            if on {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            Log.shared.info("login item \(on ? "registered" : "unregistered") status=\(SMAppService.mainApp.status.rawValue)")
+        } catch {
+            Log.shared.error("login item \(on ? "register" : "unregister") failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// App appearance: system (nil → follows macOS) / light (aqua) / dark (darkAqua).
+    /// Applied to NSApp so every window (settings, popover, player HUD) follows the choice.
+    func applyAppearance(_ value: String? = nil) {
+        let a = value ?? store.settings.appearance
+        switch a {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
+        Log.shared.info("appearance → \(a) (NSApp.appearance=\(NSApp.appearance?.name.rawValue ?? "system"))")
+    }
+
+    func setAppearance(_ value: String) {
+        store.update { $0.appearance = value }
+        settings = store.settings
+        applyAppearance(value)
+    }
+
+    func setMenuBarIconStyle(_ style: String) {
+        store.update { $0.menuBarIconStyle = style }
+        settings = store.settings
+        StatusBarController.shared.refreshIcon()
+    }
+
+    func setLanguage(_ lang: String) {
+        store.update { $0.language = lang }
+        settings = store.settings
+        Log.shared.info("language → \(lang) (effective \(L.current))")
+    }
+
+    func setPlayerWindowSize(_ size: String) {
+        store.update { $0.playerWindowSize = size }
+        settings = store.settings
+        applyWindowPreferences()
+    }
+
+    func setPlayerWindowPosition(_ pos: String) {
+        store.update { $0.playerWindowPosition = pos }
+        settings = store.settings
+        applyWindowPreferences()
+    }
+
+    private func applyWindowPreferences() {
+        if let e = engine as? LibMPVEngine { e.applyWindowPreferences(); return }
+        // external mpv takes --geometry/--autofit as launch args → reload to apply
+        if let e = engine as? MPVProcessEngine, e.backend == .mpv, isRunning { softReloadEngine() }
+    }
+
+    func setMpvPath(_ path: String) {
+        let p = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard p != store.settings.mpvPath else { return }
+        store.update { $0.mpvPath = p }
+        settings = store.settings
+        if isRunning, playerKind == .mpv || playerKind == .live { softReloadEngine() }
+    }
+
+    // MARK: - update check (About tab)
+
+    func checkForUpdates() {
+        guard !updateChecking else { return }
+        updateChecking = true
+        updateStatus = L.t("正在检查…", "Checking…")
+        let url = URL(string: "https://api.github.com/repos/zlizpro/MacastSwift/releases/latest")!
+        var req = URLRequest(url: url)
+        req.setValue("MacastV2", forHTTPHeaderField: "User-Agent")
+        req.timeoutInterval = 8
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, err in
+            var msg: String
+            if let err = err {
+                msg = L.t("检查失败：", "Check failed: ") + err.localizedDescription
+            } else if let data = data,
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let tag = obj["tag_name"] as? String {
+                let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+                let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.0"
+                msg = latest == cur ? L.t("已是最新版本", "Already up to date")
+                    : L.t("发现新版本 \(latest)", "New version available: \(latest)")
+                if latest != cur {
+                    Notifier.notify(title: "Macast V2", body: L.t("发现新版本 \(latest)（当前 \(cur)）", "New version \(latest) available (current \(cur))"))
+                }
+            } else {
+                msg = L.t("暂无发布记录（或网络不可用）", "No releases found (or network unavailable)")
+            }
+            DispatchQueue.main.async {
+                self?.updateChecking = false
+                self?.updateStatus = msg
+                Log.shared.info("update check: \(msg)")
+            }
+        }.resume()
+    }
+
+    // MARK: - live playlist
+
+    func reloadLive() {
+        liveChannels = LivePlaylist.loadChannels()
+        Log.shared.info("live channels loaded: \(liveChannels.count)")
+    }
+
+    func saveLivePlaylist(_ text: String) {
+        try? text.write(to: LivePlaylist.fileURL, atomically: true, encoding: .utf8)
+        reloadLive()
+    }
+
+    func playLive(_ ch: LiveChannel) {
+        guard let core = core else { return }
+        Log.shared.info("live channel play: \(ch.title) \(ch.url)")
+        Task { await core.playFromUI(url: ch.url, title: ch.title) }
+    }
+
+    // MARK: - playback controls (from menu bar)
+
+    func togglePlayPause() {
+        guard let core = core else { return }
+        let action = (nowPlaying?.transport == .playing) ? "Pause" : "Play"
+        Task { _ = await core.handle(service: "AVTransport", action: action, params: [:]) }
+    }
+
+    func stopPlayback() {
+        guard let core = core else { return }
+        Task { _ = await core.handle(service: "AVTransport", action: "Stop", params: [:]) }
+    }
+
+    func copyAddress() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(addressText, forType: .string)
+    }
+}

@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent}svg{display:block}</style></head><body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="abg" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#20305E"/><stop offset="0.55" stop-color="#121C3A"/><stop offset="1" stop-color="#0A1024"/>
+ </linearGradient>
+ <radialGradient id="aglow" cx="0.5" cy="0.22" r="0.8">
+  <stop offset="0" stop-color="#5B8CFF" stop-opacity="0.42"/><stop offset="1" stop-color="#5B8CFF" stop-opacity="0"/>
+ </radialGradient>
+ <linearGradient id="aacc" x1="0" y1="1" x2="1" y2="0">
+  <stop offset="0" stop-color="#1FE0BE"/><stop offset="1" stop-color="#3F8CFF"/>
+ </linearGradient>
+ <linearGradient id="ascr" x1="0" y1="0" x2="0.4" y2="1">
+  <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#CFDDFF"/>
+ </linearGradient>
+ <filter id="ash" x="-25%" y="-25%" width="150%" height="160%">
+  <feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#000000" flood-opacity="0.45"/>
+ </filter>
+ <filter id="asg" x="-40%" y="-40%" width="180%" height="180%">
+  <feGaussianBlur stdDeviation="14"/>
+ </filter>
+</defs>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#abg)" filter="url(#ash)"/>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#aglow)"/>
+<rect x="104" y="104" width="816" height="816" rx="182" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="4"/>
+<!-- screen -->
+<rect x="256" y="262" width="512" height="356" rx="58" fill="#4C7DFF" opacity="0.35" filter="url(#asg)" transform="translate(0 18)"/>
+<rect x="256" y="262" width="512" height="356" rx="58" fill="url(#ascr)"/>
+<rect x="256" y="262" width="512" height="356" rx="58" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="3"/>
+<!-- cast dot + arcs (bottom-left inside screen) -->
+<circle cx="332" cy="566" r="27" fill="url(#aacc)"/>
+<path d="M332 482 A84 84 0 0 1 416 566" fill="none" stroke="url(#aacc)" stroke-width="36" stroke-linecap="round"/>
+<path d="M332 398 A168 168 0 0 1 500 566" fill="none" stroke="url(#aacc)" stroke-width="36" stroke-linecap="round"/>
+<!-- V2 badge -->
+<rect x="596" y="640" width="172" height="96" rx="46" fill="url(#aacc)" filter="url(#ash)"/>
+<text x="682" y="705" text-anchor="middle" font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="54" fill="#081428" letter-spacing="1">V2</text>
+</svg>
+</body></html>
