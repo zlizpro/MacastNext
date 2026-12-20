@@ -163,7 +163,19 @@ final class AppModel: ObservableObject {
         audioAlbum = Self.didlField(["album"], in: meta)
         audioCover = nil
         let art = Self.didlField(["albumArtURI"], in: meta)
-        if !art.isEmpty, let u = URL(string: art) { loadAudioCover(u) }
+        if !art.isEmpty, let u = URL(string: art) {
+            loadAudioCover(u)
+        } else if let u = URL(string: uri), let sch = u.scheme?.lowercased(), sch == "http" || sch == "https" {
+            // No albumArtURI in the DIDL (e.g. HarmonyOS music casts an mp3 with embedded artwork):
+            // pull the embedded cover out of the stream itself.
+            let titleKey = audioTitle
+            AudioArtwork.fetch(from: u) { [weak self] img in
+                guard let self = self, let img = img, self.audioSource == "dlna",
+                      self.audioTitle == titleKey, self.audioCover == nil else { return }
+                self.audioCover = img
+                Log.shared.info("audio cover: embedded artwork \(Int(img.size.width))×\(Int(img.size.height)) for \"\(self.audioTitle)\"")
+            }
+        }
         setAudioMode(true)
     }
 
