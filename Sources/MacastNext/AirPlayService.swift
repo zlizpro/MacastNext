@@ -77,7 +77,17 @@ final class AirPlayService {
         }.resume()
     }
 
-    static var isAvailable: Bool { resolveBinary() != nil }
+    /// The optional UxPlay component ships arm64-only (GStreamer closure). Intel builds rely on
+    /// the system AirPlay Receiver (macOS 12+) instead.
+    static let uxplaySupported: Bool = {
+        #if arch(x86_64)
+        return false
+        #else
+        return true
+        #endif
+    }()
+
+    static var isAvailable: Bool { uxplaySupported && resolveBinary() != nil }
 
     /// UxPlay's AirPlay-audio metadata text file (-md) and cover-art file (-ca).
     static var metaPath: String {

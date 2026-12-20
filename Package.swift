@@ -1,5 +1,9 @@
 // swift-tools-version: 5.9
 import PackageDescription
+import Foundation
+
+// libmpv link directory: Homebrew by default; override for cross-arch builds (e.g. x86_64).
+let mpvLibDir = ProcessInfo.processInfo.environment["MACAST_MPV_LIBDIR"] ?? "/opt/homebrew/lib"
 
 let package = Package(
     name: "MacastNext",
@@ -17,7 +21,7 @@ let package = Package(
             dependencies: ["CLibMPV"],
             path: "Sources/MacastNext",
             linkerSettings: [
-                .unsafeFlags(["-L/opt/homebrew/lib"]),
+                .unsafeFlags(["-L\(mpvLibDir)"]),
                 .linkedLibrary("mpv"),
             ]
         )

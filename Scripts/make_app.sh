@@ -1,29 +1,53 @@
 #!/bin/zsh
-# Build 幕投 / Macast Next into a self-contained .app bundle (arm64) and ad-hoc sign it.
-#   - bundles AppIcon.icns, cast-receiver (Google Cast receiver), mpv.app (external mpv engine)
-#   - bundles libmpv + all Homebrew dylib dependencies into Contents/Frameworks with @rpath
-# Usage: Scripts/make_app.sh [--run]
+# Build 幕投 / Macast Next into a self-contained .app bundle and ad-hoc sign it.
+#   ARCH=arm64 (default) → build/Macast Next.app (Apple Silicon; run natively)
+#   ARCH=x86_64          → build-x86/Macast Next.app (Intel; cross-compiled from an Apple Silicon host,
+#                          runs on Apple Silicon only under Rosetta)
+#   - bundles AppIcon.icns, cast-receiver (Google Cast receiver — arm64 builds only), mpv.app (external mpv)
+#   - bundles libmpv + its dylib dependencies into Contents/Frameworks with @rpath
+# Usage: Scripts/make_app.sh [--run]        (optionally: ARCH=x86_64 Scripts/make_app.sh)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release
+ARCH="${ARCH:-arm64}"
+if [[ "$ARCH" == "x86_64" ]]; then
+  BUILD_OUT="build-x86"
+  BIN=".build/release/MacastNext"
+  MACAST_MPV_LIBDIR="$(pwd)/Assets/x86_64/lib" swift build -c release --triple x86_64-apple-macosx14.0
+  LSMIN="15.0"   # official Intel mpv build requires macOS 15+
+else
+  ARCH="arm64"
+  BUILD_OUT="build"
+  BIN=".build/release/MacastNext"
+  LSMIN="14.0"
+  swift build -c release
+fi
 
-APP="build/Macast Next.app"
+APP="$BUILD_OUT/Macast Next.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
-cp ".build/release/MacastNext" "$APP/Contents/MacOS/MacastNext"
+cp "$BIN" "$APP/Contents/MacOS/MacastNext"
 cp "Assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
-# cast-receiver (Go, Google Cast v2 receiver) — spawned when 协议 → Google Cast is on
-if [[ -f "Assets/cast-receiver" ]]; then
+# cast-receiver (Go, Google Cast v2 receiver) — spawned when 协议 → Google Cast is on.
+# x86_64 builds have no cast-receiver binary (patched Go source is unavailable) → Cast is disabled there.
+CAST_BIN="Assets/cast-receiver"
+if [[ "$ARCH" == "x86_64" ]]; then CAST_BIN="Assets/x86_64/cast-receiver"; fi
+if [[ -f "$CAST_BIN" ]]; then
   mkdir -p "$APP/Contents/Resources/bin"
-  cp "Assets/cast-receiver" "$APP/Contents/Resources/bin/cast-receiver"
+  cp "$CAST_BIN" "$APP/Contents/Resources/bin/cast-receiver"
   chmod +x "$APP/Contents/Resources/bin/cast-receiver"
 fi
 
 # External mpv engine: self-contained mpv.app (~110 MB). Prefer a vendored copy, else
 # take it from the installed Macast.app.
-if [[ -d "Assets/mpv.app" ]]; then
+if [[ "$ARCH" == "x86_64" ]]; then
+  if [[ -d "Assets/x86_64/mpv.app" ]]; then
+    cp -R "Assets/x86_64/mpv.app" "$APP/Contents/Resources/mpv.app"
+  else
+    echo "warning: Assets/x86_64/mpv.app not found (external mpv engine will fall back to PATH mpv)"
+  fi
+elif [[ -d "Assets/mpv.app" ]]; then
   cp -R "Assets/mpv.app" "$APP/Contents/Resources/mpv.app"
 elif [[ -d "/Applications/Macast.app/Contents/Resources/mpv.app" ]]; then
   cp -R "/Applications/Macast.app/Contents/Resources/mpv.app" "$APP/Contents/Resources/mpv.app"
@@ -44,7 +68,21 @@ brew_find() {
   cand="$(find /opt/homebrew/Cellar -maxdepth 6 -name "$base" 2>/dev/null | head -1)"
   print -r -- "$cand"
 }
-if [[ -f "$LIBMPV_SRC" ]]; then
+if [[ "$ARCH" == "x86_64" ]]; then
+  # x86_64: prebuilt closure (thin x86_64 slices of the universal libmpv from IINA, see
+  # Scripts/make_x86_frameworks.py), install names already @loader_path/…
+  if [[ -d "Assets/x86_64/Frameworks" ]]; then
+    cp Assets/x86_64/Frameworks/*.dylib "$FW/"
+    mpvdep=$(otool -L "$APP/Contents/MacOS/MacastNext" | awk '/libmpv/{print $1; exit}')
+    if [[ -n "$mpvdep" && "$mpvdep" != "@rpath/libmpv.2.dylib" ]]; then
+      install_name_tool -change "$mpvdep" "@rpath/libmpv.2.dylib" "$APP/Contents/MacOS/MacastNext"
+    fi
+    install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/MacastNext" 2>/dev/null || true
+    echo "bundled x86_64 libmpv + $(ls "$FW" | wc -l | tr -d ' ') dylibs → Frameworks"
+  else
+    echo "warning: Assets/x86_64/Frameworks missing (embedded MPV engine will not load)"
+  fi
+elif [[ -f "$LIBMPV_SRC" ]]; then
   cp "$LIBMPV_SRC" "$FW/libmpv.2.dylib"
   typeset -a queue
   queue=(libmpv.2.dylib)
@@ -92,7 +130,7 @@ else
   echo "warning: libmpv not found at $LIBMPV_SRC (embedded MPV engine will not load)"
 fi
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -104,9 +142,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleExecutable</key><string>MacastNext</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.7.5</string>
-    <key>CFBundleVersion</key><string>17</string>
-    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>CFBundleShortVersionString</key><string>0.8.0</string>
+    <key>CFBundleVersion</key><string>18</string>
+    <key>LSMinimumSystemVersion</key><string>${LSMIN}</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>幕投 / Macast Next uses the local network to be discovered by phones and to receive DLNA / Cast / AirPlay casting (SSDP).</string>

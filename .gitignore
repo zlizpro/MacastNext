@@ -7,3 +7,5 @@ dist/
 *.xcodeproj
 xcuserdata/
 Assets/mpv.app/
+Assets/x86_64/
+build-x86/

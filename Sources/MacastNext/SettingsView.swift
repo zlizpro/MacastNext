@@ -322,8 +322,9 @@ struct SettingsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Google Cast")
-                    Text(L.t("外挂 Go cast-receiver（默认关；需手机端支持 Cast）",
-                             "External Go cast-receiver (off by default; needs Cast on the phone)"))
+                    Text(CastService.resolveBinary() == nil
+                         ? L.t("此版本不包含 cast-receiver（Intel 版暂不支持 Google Cast）", "Not included in this build (no Google Cast on Intel)")
+                         : L.t("外挂 Go cast-receiver（默认关；需手机端支持 Cast）", "External Go cast-receiver (off by default; needs Cast on the phone)"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -333,6 +334,7 @@ struct SettingsView: View {
                 }
                 Toggle("", isOn: Binding(get: { model.settings.castEnabled }, set: { model.setCast($0) }))
                     .labelsHidden()
+                    .disabled(CastService.resolveBinary() == nil)
             }
             Divider()
             HStack {
@@ -351,7 +353,10 @@ struct SettingsView: View {
                 HStack(spacing: 8) {
                     Text("AirPlay")
                     Spacer()
-                    if model.uxplayAvailable {
+                    if !AirPlayService.uxplaySupported {
+                        Text(L.t("Intel 版不支持 UxPlay（用系统「隔空播放接收器」）", "Not on Intel (use the system AirPlay Receiver)"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else if model.uxplayAvailable {
                         if model.airplayRunning {
                             Text(L.t("运行中", "Running")).font(.caption).foregroundStyle(.green)
                         }
@@ -411,8 +416,8 @@ struct SettingsView: View {
                 .interpolation(.high)
                 .frame(width: 60, height: 60)
             Text(AppIdentity.name).font(.title2.bold())
-            Text(L.t("版本 0.7.5 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
-                     "Version 0.7.5 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
+            Text(L.t("版本 0.8.0 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
+                     "Version 0.8.0 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 Link("GitHub · zlizpro", destination: URL(string: "https://github.com/zlizpro")!)

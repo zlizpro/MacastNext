@@ -764,6 +764,13 @@ final class AppModel: ObservableObject {
 
     private func startCastIfNeeded() {
         guard store.settings.castEnabled, let http = http else { return }
+        guard CastService.resolveBinary() != nil else {
+            // builds without the cast-receiver binary (Intel) → reset the switch quietly
+            store.update { $0.castEnabled = false }
+            settings = store.settings
+            Log.shared.info("Google Cast: cast-receiver not bundled in this build → castEnabled reset to false")
+            return
+        }
         castService.start(name: settings.friendlyName,
                           id: settings.uuid,
                           forwardURL: "http://127.0.0.1:\(http.port)/cast-forward")
@@ -775,6 +782,16 @@ final class AppModel: ObservableObject {
         store.update { $0.castEnabled = on }
         settings = store.settings
         if on {
+            if CastService.resolveBinary() == nil {
+                // Intel build ships without the (arm64-only) Go cast-receiver binary
+                Notifier.notify(title: AppIdentity.name,
+                                body: L.t("此版本不包含 Google Cast 接收器（仅 DLNA / AirPlay / NVA / 文件传送可用）",
+                                          "This build has no Google Cast receiver (DLNA / AirPlay / NVA / file transfer only)"))
+                Log.shared.info("Google Cast: cast-receiver binary not bundled in this build")
+                store.update { $0.castEnabled = false }
+                settings = store.settings
+                return
+            }
             startCastIfNeeded()
         } else {
             castService.stop()
@@ -802,6 +819,11 @@ final class AppModel: ObservableObject {
 
     /// Download + install the optional UxPlay component (设置 → 协议 → 安装 UxPlay).
     func installUxPlay() {
+        guard AirPlayService.uxplaySupported else {
+            uxplayInstallMessage = L.t("Intel 版不支持 UxPlay 组件，请直接用系统的「隔空播放接收器」",
+                                       "UxPlay is not available on Intel builds — use the system AirPlay Receiver")
+            return
+        }
         guard !uxplayInstalling else { return }
         uxplayInstalling = true
         uxplayInstallMessage = L.t("正在下载 UxPlay…", "Downloading UxPlay…")
@@ -1263,10 +1285,10 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.7.5").
+    /// Called on the main queue with the latest release tag (e.g. "v0.8.0").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.5"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.0"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)

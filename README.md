@@ -20,9 +20,10 @@
 
 ## 下载与安装
 
-从 [Releases](https://github.com/zlizpro/MacastNext/releases/latest) 下载最新的 `MacastNext-<版本>-macOS-arm64.zip` 或 `.dmg`。
+从 [Releases](https://github.com/zlizpro/MacastNext/releases/latest) 下载：
 
-- 要求：**Apple Silicon · macOS 14 及以上**
+- **Apple Silicon**：`MacastNext-<版本>-macOS-arm64.zip` / `.dmg` —— 要求 macOS 14 及以上
+- **Intel（x86_64）**：`MacastNext-<版本>-macOS-x86_64.zip` / `.dmg` —— 要求 macOS 15 及以上；DLNA / 内嵌与外部 mpv / NVA / LocalSend 文件+消息 / 直播 可用；不含 Google Cast 接收器，AirPlay 用系统自带「隔空播放接收器」
 - 安装：解压 zip 或打开 dmg，把 **Macast Next.app**（中文系统下显示为「幕投」）拖进「应用程序」，启动后在菜单栏看到图标即可
 - 签名说明：当前为 ad-hoc 签名（未经 Apple 公证）。若首次打开提示「无法验证开发者」，请 **右键 → 打开**，或执行：
   ```bash
@@ -51,6 +52,7 @@
 
 ## 更新日志
 
+- **0.8.0**：新增 **Intel（x86_64）版**——独立资产 `MacastNext-0.8.0-macOS-x86_64.zip/.dmg`（Apple Silicon 版不变）；Intel 版：外部 mpv（mpv 官方 x86_64 构建）、内嵌 libmpv（universal 库的 x86_64 切片）、DLNA / NVA / LocalSend 文件+消息 / 直播 全部可用；不含 Google Cast 接收器与 UxPlay 可选组件（AirPlay 用系统自带「隔空播放接收器」）；系统要求 macOS 15+（Intel mpv 要求）
 - **0.7.5**：修「窗口大小 = 自动」——外部 mpv 改用 `--autofit`（90% 屏幕框）替代 `--autofit-larger`，小/中视频也会等比放大填满 90% 屏幕（原来 480×270 只显示 240×135pt、720p 只有 640×360pt）；内嵌引擎同步：自动 = 按视频尺寸等比缩放填满 90% 框
 - **0.7.4**：修直播播放卡残留——关闭外部 mpv 播放窗口（mpv 退出）后状态正确落到 STOPPED、菜单栏「正在播放」卡片自动消失；关窗后引擎已 idle 时点「播放」会重新加载当前条目并调回播放窗口（不再只翻状态位）
 - **0.7.3**：菜单栏面板设置区重排——四行设置统一「左标签 + 右控件（等宽 170）」对齐，「文件传送」改开关样式，「消息 / 发文件」独立成行；设置 → 通用 新增**「启动后自动开始投屏」**开关（默认开；关闭 = 开机/启动后只驻留菜单栏图标，手动点「开始投屏」）
