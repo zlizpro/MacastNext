@@ -195,10 +195,19 @@ struct MenuBarView: View {
         )
     }
 
-    /// Selection = the URL currently playing; picking a channel starts it.
+    /// Selection = the URL currently *playing*; picking a channel starts it.
+    /// When playback is stopped (e.g. the player window was closed) the selection reports nil
+    /// again, so re-picking the same channel still changes the value and fires the setter —
+    /// the old binding kept returning the last URL, and re-picking that same entry did nothing
+    /// (window never popped back up).
     private var liveSelection: Binding<String?> {
         Binding(
-            get: { model.nowPlaying?.url },
+            get: {
+                switch model.nowPlaying?.transport {
+                case .playing, .pausedPlayback: return model.nowPlaying?.url
+                default: return nil
+                }
+            },
             set: { url in
                 guard let url = url, let ch = model.liveChannels.first(where: { $0.url == url }) else { return }
                 model.playLive(ch)

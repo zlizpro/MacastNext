@@ -6,3 +6,4 @@ dist/
 .SwiftPM/
 *.xcodeproj
 xcuserdata/
+Assets/mpv.app/

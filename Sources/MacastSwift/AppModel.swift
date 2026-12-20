@@ -65,6 +65,7 @@ final class AppModel: ObservableObject {
         engine.onEvent = { ev in
             if case .error(let message) = ev {
                 Notifier.notify(title: "Macast V2", body: message)
+                Task { @MainActor in AppModel.shared.retryLiveIfNeeded() }
             }
             Task { await core.ingest(ev) }
         }
@@ -693,8 +694,28 @@ final class AppModel: ObservableObject {
 
     func playLive(_ ch: LiveChannel) {
         guard let core = core else { return }
+        liveRetryTried.remove(ch.url)      // a fresh pick may retry once again if the stream hiccups
         Log.shared.info("live channel play: \(ch.title) \(ch.url)")
         Task { await core.playFromUI(url: ch.url, title: ch.title) }
+    }
+
+    /// Live streams are flaky: when the engine reports an error for the live channel that is
+    /// currently selected, try loading it once more after a short pause (one retry per pick).
+    private var liveRetryTried: Set<String> = []
+    private var liveRetrying = false
+    func retryLiveIfNeeded() {
+        guard playerKind == .live, !liveRetrying, let core = core,
+              let np = nowPlaying,
+              let ch = liveChannels.first(where: { $0.url == np.url }),
+              !liveRetryTried.contains(ch.url) else { return }
+        liveRetryTried.insert(ch.url)
+        liveRetrying = true
+        Log.shared.info("live stream error → retry once: \(ch.title)")
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            liveRetrying = false
+            await core.playFromUI(url: ch.url, title: ch.title)
+        }
     }
 
     // MARK: - playback controls (from menu bar)
