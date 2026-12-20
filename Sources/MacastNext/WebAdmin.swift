@@ -8,7 +8,7 @@ import Foundation
 ///   POST /   save-launch-param=<json> → {"code":0,"message":"success"} | {"code":1,...}
 enum WebAdmin {
     static var version: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.3.4"
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.4.0"
     }
 
     // MARK: - helpers
@@ -184,4 +184,72 @@ enum WebAdmin {
     </script>
     </body></html>
     """#
+    // MARK: - 文件传送网页（手机浏览器上传，配合 LocalSend）
+
+    /// GET /files — mobile-friendly upload page (browser → ~/Downloads/幕投/).
+    static func filesPage() -> HTTPResponse {
+        let html = """
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>幕投 · 文件传送</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 680px; margin: 0 auto; padding: 22px 16px; color: #1d1d1f; background: #f5f6f8; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #667788; font-size: 12px; margin-bottom: 14px; line-height: 1.5; }
+  .card { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 14px; }
+  #pick { display: block; width: 100%; padding: 16px; border: 2px dashed #9aa7b8; border-radius: 12px; background: #fbfcfe; font-size: 15px; box-sizing: border-box; }
+  .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
+  .nm { flex: 0 1 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { flex: 1; height: 6px; background: #e6eaf0; border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #2f7ef7; }
+  .st { min-width: 54px; text-align: right; }
+  .ok { color: #1a7f37; } .err { color: #c62828; }
+  a { color: #2f7ef7; font-size: 12px; text-decoration: none; }
+</style>
+</head>
+<body>
+  <h1>幕投 · 文件传送</h1>
+  <div class="sub">同一 Wi-Fi 下手机浏览器直接上传，无需安装 App · 保存到电脑「下载/幕投」文件夹</div>
+  <div class="card">
+    <input id="pick" type="file" multiple>
+    <div id="list"></div>
+  </div>
+  <div class="sub"><a href="/">打开幕投高级设置</a></div>
+<script>
+  var dv = document.getElementById('list');
+  document.getElementById('pick').addEventListener('change', async function (e) {
+    var files = Array.prototype.slice.call(e.target.files || []);
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      var row = document.createElement('div');
+      row.className = 'row';
+      var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name;
+      var barW = document.createElement('div'); barW.className = 'bar'; var bar = document.createElement('i'); barW.appendChild(bar);
+      var st = document.createElement('span'); st.className = 'st'; st.textContent = '…';
+      row.appendChild(nm); row.appendChild(barW); row.appendChild(st); dv.appendChild(row);
+      await new Promise(function (res) {
+        var x = new XMLHttpRequest();
+        x.open('POST', '/api/files/upload?name=' + encodeURIComponent(f.name));
+        x.upload.onprogress = function (ev) { if (ev.lengthComputable) bar.style.width = Math.round(ev.loaded / ev.total * 100) + '%'; };
+        x.onload = function () {
+          if (x.status === 200) { bar.style.width = '100%'; st.textContent = '完成 ✓'; st.className = 'st ok'; }
+          else { st.textContent = '失败 ' + x.status; st.className = 'st err'; }
+          res();
+        };
+        x.onerror = function () { st.textContent = '网络错误'; st.className = 'st err'; res(); };
+        x.send(f);
+      });
+    }
+    e.target.value = '';
+  });
+</script>
+</body>
+</html>
+"""
+        return HTTPResponse(status: 200, contentType: "text/html; charset=utf-8", body: html)
+    }
+
 }

@@ -50,7 +50,7 @@ enum DeviceXML {
             <manufacturerURL>\(manufacturerURL)</manufacturerURL>
             <modelDescription>\(modelDescription)</modelDescription>
             <modelName>\(modelName)</modelName>
-            <modelNumber>0.3.4</modelNumber>
+            <modelNumber>0.4.0</modelNumber>
             <modelURL>\(modelURL)</modelURL>
             <serialNumber>\(serial)</serialNumber>\(nvaHeader)
             <UDN>uuid:\(escape(uuid))</UDN>

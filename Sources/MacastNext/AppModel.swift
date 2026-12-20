@@ -16,6 +16,8 @@ final class AppModel: ObservableObject {
     @Published var liveChannels: [LiveChannel] = []
     @Published var castPort: UInt16 = 0
     @Published var airplayRunning = false
+    @Published var localSendRunning = false
+    @Published var localSendPort: UInt16 = 0
     @Published var uxplayAvailable = AirPlayService.isAvailable   // optional UxPlay component installed?
     @Published var uxplayInstalling = false
     @Published var uxplayInstallMessage: String?
@@ -50,6 +52,7 @@ final class AppModel: ObservableObject {
     private var gena: GENAEventPump?
     private let castService = CastService()
     private let airPlayService = AirPlayService()
+    private var localSend: LocalSendService?
     private var nva: NVAManager?
     private var didStart = false
 
@@ -493,6 +496,13 @@ final class AppModel: ObservableObject {
             sem.wait()
             return result
         }
+        router.onFileReceived = { url in
+            DispatchQueue.main.async {
+                Notifier.notify(title: AppIdentity.name,
+                                body: L.t("收到文件：\(url.lastPathComponent) → 下载/幕投/",
+                                          "File received: \(url.lastPathComponent) → Downloads/幕投/"))
+            }
+        }
         let http = HTTPServer(serverHeader: serverHeader) { req in router.handle(req) }
 
         do {
@@ -578,6 +588,7 @@ final class AppModel: ObservableObject {
 
         if s.castEnabled { startCastIfNeeded() }
         if s.airplayEnabled { startAirPlayIfNeeded() }
+        if s.localSendEnabled { startLocalSendIfNeeded() }
 
         // Auto check updates at launch (Macast's "Auto Check Updates").
         if s.autoCheckUpdate {
@@ -637,6 +648,7 @@ final class AppModel: ObservableObject {
         airplayRunning = false
         stopAirPlayWatch()
         endAudio()
+        stopLocalSend()
         nva?.stop()
         nva = nil
         engine?.onEvent = nil
@@ -675,6 +687,7 @@ final class AppModel: ObservableObject {
         airPlayService.stop()
         stopAirPlayWatch()
         endAudio()
+        stopLocalSend()
         nva?.stop()
         engine?.shutdownSync()
         http?.stop()
@@ -740,6 +753,51 @@ final class AppModel: ObservableObject {
                 self.uxplayInstallMessage = L.t("安装失败：", "Install failed: ") + (err ?? "?")
                 Log.shared.error("UxPlay optional install failed: \(err ?? "?")")
             }
+        }
+    }
+
+    // MARK: - 文件传送（LocalSend 兼容接收 + 网页上传）
+
+    /// 手机浏览器上传页地址（示例 http://192.168.0.114:55680/files）。
+    var webUploadURL: String {
+        let host = addressText.components(separatedBy: " · ").first ?? addressText
+        return "http://\(host)/files"
+    }
+
+    private func startLocalSendIfNeeded() {
+        guard store.settings.localSendEnabled, localSend == nil else { return }
+        let svc = LocalSendService(alias: settings.friendlyName, fingerprint: settings.uuid)
+        svc.onFilesReceived = { count, bytes, from in
+            let mb = String(format: "%.1f", Double(bytes) / 1_048_576.0)
+            Notifier.notify(title: AppIdentity.name,
+                            body: L.t("收到 \(count) 个文件（\(from)，\(mb) MB）→ 下载/幕投/",
+                                      "Received \(count) file(s) from \(from), \(mb) MB → Downloads/幕投/"))
+        }
+        svc.onIncoming = { from, n in
+            Log.shared.info("LocalSend: incoming \(n) file(s) from \(from)")
+        }
+        svc.start()
+        localSend = svc
+        localSendRunning = true
+        localSendPort = svc.port
+    }
+
+    private func stopLocalSend() {
+        localSend?.stop()
+        localSend = nil
+        localSendRunning = false
+        localSendPort = 0
+    }
+
+    func setLocalSend(_ on: Bool) {
+        guard on != store.settings.localSendEnabled else { return }
+        store.update { $0.localSendEnabled = on }
+        settings = store.settings
+        Log.shared.info("LocalSend → \(on)")
+        if on {
+            if isRunning { startLocalSendIfNeeded() }
+        } else {
+            stopLocalSend()
         }
     }
 
@@ -989,10 +1047,10 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.3.4").
+    /// Called on the main queue with the latest release tag (e.g. "v0.4.0").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.4"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.0"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)

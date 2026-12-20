@@ -64,6 +64,13 @@ struct MenuBarView: View {
                 }
 
                 HStack(spacing: 8) {
+                    Text(L.t("文件传送（LocalSend）", "File transfer (LocalSend)")).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Toggle("", isOn: Binding(get: { model.settings.localSendEnabled }, set: { model.setLocalSend($0) }))
+                        .labelsHidden()
+                }
+
+                HStack(spacing: 8) {
                     Text(L.t("播放器", "Player")).font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Picker("", selection: Binding(get: { model.playerKind }, set: { model.setPlayer($0) })) {

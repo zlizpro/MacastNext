@@ -37,6 +37,7 @@ struct AppSettings: Codable, Sendable {
     var castEnabled: Bool = false               // M5: Google Cast via bundled cast-receiver
     var nvaEnabled: Bool = false                // M5: NVA 哔哩必连 (Bilibili TV) protocol
     var airplayEnabled: Bool = false            // AirPlay via external UxPlay sidecar
+    var localSendEnabled: Bool = false          // LocalSend-compatible file receiving (port 53317)
     // --- 2026-12-20 Macast 对齐 ---
     var autoCheckUpdate: Bool = true            // check GitHub releases at launch
     var forceDedicatedGPU: Bool = false         // mpv --macos-force-dedicated-gpu (dual-GPU Macs)
@@ -46,7 +47,7 @@ struct AppSettings: Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case friendlyName, uuid, port, defaultVolume, ontop, hwdecEnabled, player, webAutoCopy
-        case startAtLogin, menuBarIconStyle, language, appearance, playerWindowSize, playerWindowPosition, mpvPath, castEnabled, nvaEnabled, airplayEnabled
+        case startAtLogin, menuBarIconStyle, language, appearance, playerWindowSize, playerWindowPosition, mpvPath, castEnabled, nvaEnabled, airplayEnabled, localSendEnabled
         case autoCheckUpdate, forceDedicatedGPU, blockedInterfaces, additionalInterfaces, photoInterval
     }
 
@@ -74,6 +75,7 @@ struct AppSettings: Codable, Sendable {
         castEnabled = try c.decodeIfPresent(Bool.self, forKey: .castEnabled) ?? false
         nvaEnabled = try c.decodeIfPresent(Bool.self, forKey: .nvaEnabled) ?? false
         airplayEnabled = try c.decodeIfPresent(Bool.self, forKey: .airplayEnabled) ?? false
+        localSendEnabled = try c.decodeIfPresent(Bool.self, forKey: .localSendEnabled) ?? false
         autoCheckUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdate) ?? true
         forceDedicatedGPU = try c.decodeIfPresent(Bool.self, forKey: .forceDedicatedGPU) ?? false
         blockedInterfaces = try c.decodeIfPresent([String].self, forKey: .blockedInterfaces) ?? []

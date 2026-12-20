@@ -364,6 +364,21 @@ struct SettingsView: View {
                 }
             }
             Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(L.t("文件传送（LocalSend）", "File transfer (LocalSend)"))
+                    Spacer()
+                    if model.localSendRunning {
+                        Text(":" + String(model.localSendPort)).font(.caption).foregroundStyle(.green)
+                    }
+                    Toggle("", isOn: Binding(get: { model.settings.localSendEnabled }, set: { model.setLocalSend($0) }))
+                        .labelsHidden()
+                }
+                Text(L.t("手机 LocalSend / 简传 App 可发现「幕投」并发送文件；手机浏览器也可直接打开 \(model.webUploadURL) 上传。文件保存到 ~/Downloads/幕投/。",
+                         "Phones running LocalSend can discover 幕投 and send files; or open \(model.webUploadURL) in a phone browser to upload. Files are saved to ~/Downloads/幕投/."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
             HStack {
                 Text("Miracast / " + L.t("多屏协同", "Multi-Screen"))
                 Spacer()
@@ -383,8 +398,8 @@ struct SettingsView: View {
                 .interpolation(.high)
                 .frame(width: 60, height: 60)
             Text(AppIdentity.name).font(.title2.bold())
-            Text(L.t("版本 0.3.4 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
-                     "Version 0.3.4 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
+            Text(L.t("版本 0.4.0 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
+                     "Version 0.4.0 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 Link("GitHub · zlizpro", destination: URL(string: "https://github.com/zlizpro")!)

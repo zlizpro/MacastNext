@@ -11,6 +11,9 @@ struct HTTPRequest {
     let peerIP: String
     /// True when the request line used the NVA protocol token (e.g. `SETUP / NVA/1.0`).
     var nvaProtocol: Bool = false
+    /// Bodies > 1 MB are streamed to this temp file instead of being buffered in memory.
+    /// The handler may move it; the server removes whatever remains afterwards.
+    var bodyFile: URL? = nil
 }
 
 struct HTTPResponse {
@@ -198,21 +201,58 @@ final class HTTPServer {
                 headers[k] = v
             }
 
-            let contentLength = Int(headers["content-length"] ?? "0") ?? 0
-            let need = min(max(contentLength, 0), 1_048_576)
-            while data.count - bodyStart < need {
-                let n = recv(client, &buf, buf.count, 0)
-                if n <= 0 { break }
-                data.append(buf, count: n)
+            let contentLength = max(0, Int(headers["content-length"] ?? "0") ?? 0)
+            let inlineMax = 1_048_576
+            var body = Data()
+            var bodyFile: URL? = nil
+            var leftover = Data()
+            if contentLength > inlineMax {
+                // Large body (file upload): stream straight to a temp file instead of buffering.
+                let tmp = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("macast-upload-\(UUID().uuidString).tmp")
+                FileManager.default.createFile(atPath: tmp.path, contents: nil)
+                guard let fh = FileHandle(forWritingAtPath: tmp.path) else { return }
+                var remaining = contentLength
+                let have = min(data.count - bodyStart, contentLength)
+                if have > 0 {
+                    fh.write(data.subdata(in: bodyStart..<(bodyStart + have)))
+                    remaining -= have
+                }
+                if data.count - bodyStart > contentLength {
+                    leftover = data.subdata(in: (bodyStart + contentLength)..<data.count)
+                }
+                while remaining > 0 {
+                    let n = recv(client, &buf, buf.count, 0)
+                    if n <= 0 { break }   // timeout / eof in the middle of the body
+                    let take = min(n, remaining)
+                    fh.write(Data(buf[0..<take]))
+                    remaining -= take
+                    if take < n { leftover = Data(buf[take..<n]) }
+                }
+                try? fh.close()
+                if remaining > 0 {
+                    try? FileManager.default.removeItem(at: tmp)
+                    Log.shared.info("HTTP upload truncated from \(peer): \(remaining) bytes missing")
+                    return
+                }
+                bodyFile = tmp
+            } else {
+                while data.count - bodyStart < contentLength {
+                    let n = recv(client, &buf, buf.count, 0)
+                    if n <= 0 { break }
+                    data.append(buf, count: n)
+                }
+                let bodyEnd = min(data.count, bodyStart + contentLength)
+                body = data.subdata(in: bodyStart..<bodyEnd)
+                if bodyEnd < data.count { leftover = data.subdata(in: bodyEnd..<data.count) }
             }
-            let bodyEnd = min(data.count, bodyStart + need)
-            let body = data.subdata(in: bodyStart..<bodyEnd)
-            let leftover = bodyEnd < data.count ? data.subdata(in: bodyEnd..<data.count) : Data()
 
-            let req = HTTPRequest(method: method, path: path, query: query, headers: headers, body: body, peerIP: peer, nvaProtocol: isNVA)
+            var req = HTTPRequest(method: method, path: path, query: query, headers: headers, body: body, peerIP: peer, nvaProtocol: isNVA)
+            req.bodyFile = bodyFile
             let resp = handler(req)
+            if let bf = bodyFile { try? FileManager.default.removeItem(at: bf) }   // handler may have moved it
             let clientConn = headers["connection"]?.lowercased() ?? ""
-            let keepAlive = resp.handoff == nil && clientConn != "close"
+            let keepAlive = resp.handoff == nil && bodyFile == nil && clientConn != "close"
                 && (proto.hasPrefix("HTTP/1.1") || clientConn == "keep-alive")
             writeResponse(resp, to: client, keepAlive: keepAlive)
             Log.shared.info("HTTP \(method) \(path)\(isNVA ? " [NVA]" : "") from \(peer) → \(resp.status)")
@@ -231,10 +271,15 @@ final class HTTPServer {
         let reason: String
         switch resp.status {
         case 200: reason = "OK"
+        case 204: reason = "No Content"
         case 400: reason = "Bad Request"
+        case 401: reason = "Unauthorized"
+        case 403: reason = "Forbidden"
         case 404: reason = "Not Found"
         case 405: reason = "Method Not Allowed"
+        case 409: reason = "Conflict"
         case 412: reason = "Precondition Failed"
+        case 422: reason = "Unprocessable Entity"
         case 500: reason = "Internal Server Error"
         default: reason = "Error"
         }

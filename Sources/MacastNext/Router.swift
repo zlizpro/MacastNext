@@ -16,6 +16,8 @@ final class Router {
     var nvaEnabled = false
     /// Web admin: replace settings from JSON text → (success, message).
     var onSaveSettings: (@Sendable (String) -> (Bool, String))?
+    /// A file was received (web upload page): deliver the saved path.
+    var onFileReceived: (@Sendable (URL) -> Void)?
 
     init(core: DLNACore, gena: GENAEventPump, friendlyName: String, uuid: String, serverHeader: String) {
         self.core = core
@@ -69,6 +71,9 @@ final class Router {
         case ("GET", "/"):
             // Advanced setting page (FAQ + JSON config editor + logs), like Macast's http://127.0.0.1:<port>/
             return WebAdmin.page()
+        case ("GET", "/files"):
+            // Web upload page for phones (browser → ~/Downloads/幕投/) — complements the LocalSend receiver
+            return WebAdmin.filesPage()
         default:
             break
         }
@@ -78,6 +83,9 @@ final class Router {
         }
         if req.method == "POST", req.path == "/cast-forward" {
             return handleCastForward(req)
+        }
+        if req.method == "POST", req.path == "/api/files/upload" {
+            return handleFileUpload(req)
         }
         if req.method == "POST", req.path.hasSuffix("/action") {
             return handleSOAP(req)
@@ -122,6 +130,24 @@ final class Router {
         Log.shared.info("cast-forward action=\(action) title=\(title) url=\(url.prefix(120))")
         onCastForward?(action, url, title)
         return HTTPResponse(status: 200, contentType: "application/json", body: "{\"ok\":true}")
+    }
+
+    /// POST /api/files/upload?name=<fileName>  raw body → ~/Downloads/幕投/
+    private func handleFileUpload(_ req: HTTPRequest) -> HTTPResponse {
+        let name = WebAdmin.queryValue(req.query, "name")
+        let dest = FileInbox.uniqueURL(for: name.isEmpty ? "file" : name)
+        var size = Int64(req.body.count)
+        if let bf = req.bodyFile,
+           let attrs = try? FileManager.default.attributesOfItem(atPath: bf.path),
+           let n = attrs[.size] as? Int64 {
+            size = n
+        }
+        guard FileInbox.save(body: req.body, bodyFile: req.bodyFile, to: dest) else {
+            return WebAdmin.jsonResponse(["ok": false, "error": "save failed"], status: 500)
+        }
+        Log.shared.info("web upload: \(dest.lastPathComponent) (\(size) B) from \(req.peerIP) → \(FileInbox.dir.path)")
+        onFileReceived?(dest)
+        return WebAdmin.jsonResponse(["ok": true, "file": dest.lastPathComponent, "size": size])
     }
 
     // MARK: - SOAP

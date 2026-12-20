@@ -8,6 +8,7 @@
 - **Google Cast**：可选开启（内置 cast-receiver）
 - **哔哩必连（NVA）**：可选开启，接收哔哩哔哩 TV 端投屏，支持弹幕、换清晰度、自动连播
 - **AirPlay**：iPhone / iPad / Mac 的屏幕镜像与音频投送——macOS 12+ 可直接用系统自带的「隔空播放接收器」；另提供**可选组件 UxPlay**（在 设置 → 协议 里一键安装，独立下载不打包进 app）
+- **文件传送**：手机 → 电脑传文件。**LocalSend 兼容接收**（端口 53317，手机 LocalSend / 简传 App 能直接发现「幕投」并发送）+ **网页上传**（手机浏览器打开 `http://电脑IP:端口/files`，不用装 App）；文件保存到 `~/Downloads/幕投/`（设置 → 协议 或 菜单栏面板里的「文件传送（LocalSend）」开关）
 - **播放方式**：内嵌 MPV（libmpv）· 外部 mpv · IINA · 系统浏览器 · 直播列表
 - **照片**：原生图片视图（EXIF 自动转正、支持 HEIC、切图无延迟）；投过的照片自动缓存，可「上一张 / 下一张 / 自动轮播」
 - **音频**：DLNA 音乐与 AirPlay 音频共用「音频窗口」——封面、歌名、歌手 / 专辑、进度；已投过的歌自动缓存，可「上一首 / 下一首」；封面自动从内嵌图/元数据读取
@@ -34,6 +35,7 @@
 - **照片轮播**：投几张照片后，在播放窗底部（或菜单栏面板）点「上一张 / 下一张 / 自动轮播」，间隔在 设置 → 播放 → 图片轮播间隔 调整
 - **设置与数据**：菜单栏图标 → 设置；数据目录 `~/Library/Application Support/MacastNext/`，日志 `~/Library/Logs/MacastNext.log`
 - **命令行**：`"/Applications/Macast Next.app/Contents/MacOS/MacastNext" --version` / `--help` / `--cli`（无界面模式）
+- **传文件**：设置 → 协议 或菜单栏面板打开「文件传送（LocalSend）」；手机用 LocalSend / 简传 App 发（会看到 `幕投(你的 Mac)`），或手机浏览器打开面板里显示的 `http://电脑IP:端口/files` 选文件上传；收到的文件在 `~/Downloads/幕投/`
 
 ## 从源码构建
 
@@ -48,6 +50,7 @@
 
 ## 更新日志
 
+- **0.4.0**：新增**文件传送**——LocalSend 协议兼容接收（UDP 53317 组播发现 + `/api/localsend/v2/*` 接口，自动接收文件到 `~/Downloads/幕投/`，校验 sha256），以及网页上传页（`http://电脑IP:端口/files`，手机浏览器选文件直接上传，大文件流式写盘）
 - **0.3.4**：UxPlay 改为**可选组件**（app 不再打包，187MB 瘦身回来；设置 → 协议 可一键下载安装）；README 提示 macOS 自带「隔空播放接收器」也可收 AirPlay；修复 UxPlay 在 Dock 显示图标（helper app 内在 real_main 里设 accessory 策略）
 - **0.3.3**：修复内置播放器投照片后手机断开（Stop）窗口不自动关闭；UxPlay 意外退出自动重启；检查更新改为语义版本比较
 - **0.3.2**：内部标识全面更名——bundle id `com.zliz.macastnext`、数据目录 `~/Library/Application Support/MacastNext/`、日志 `MacastNext.log`、可执行文件 `MacastNext`（旧设置/缓存首次启动自动迁移；因 bundle id 变更，需在系统弹窗里重新允许「本地网络」权限）
