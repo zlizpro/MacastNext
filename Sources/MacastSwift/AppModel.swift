@@ -30,6 +30,8 @@ final class AppModel: ObservableObject {
     @Published var audioArtist = ""
     @Published var audioAlbum = ""
     @Published var audioCover: NSImage?
+    @Published var audioList: [AudioEntry] = []   // cached cast audio (chronological, newest last)
+    @Published var audioIndex: Int = -1            // index in audioList of the current track
     private var airplayWatchTimer: Timer?
     private var lastAirplayMetaDate: Date?
     private var lastAirplayCoverDate: Date?
@@ -67,6 +69,7 @@ final class AppModel: ObservableObject {
         }
         liveChannels = LivePlaylist.loadChannels()
         Log.shared.info("live channels loaded: \(liveChannels.count)")
+        audioList = AudioCache.shared.list
     }
 
     // MARK: - engine factory
@@ -162,6 +165,21 @@ final class AppModel: ObservableObject {
         audioArtist = Self.didlField(["artist", "creator"], in: meta)
         audioAlbum = Self.didlField(["album"], in: meta)
         audioCover = nil
+        // keep a local copy of every cast track (one-shot phone URL) → 上一首 / 下一首 history
+        if let u = URL(string: uri), let sch = u.scheme?.lowercased(), sch == "http" || sch == "https" {
+            audioIndex = AudioCache.shared.index(ofURI: uri) ?? -1
+            let tKey = audioTitle
+            AudioCache.shared.enqueue(uri: uri, title: audioTitle, artist: audioArtist, album: audioAlbum) { [weak self] entry, idx in
+                guard let self = self else { return }
+                self.audioList = AudioCache.shared.list
+                if self.audioSource == "dlna", self.audioTitle == tKey, self.audioIndex < 0 {
+                    self.audioIndex = idx
+                }
+                Log.shared.info("audio cache entry: \(entry.title) idx=\(idx) total=\(self.audioList.count)")
+            }
+        } else {
+            audioIndex = -1
+        }
         let art = Self.didlField(["albumArtURI"], in: meta)
         if !art.isEmpty, let u = URL(string: art) {
             loadAudioCover(u)
@@ -177,6 +195,40 @@ final class AppModel: ObservableObject {
             }
         }
         setAudioMode(true)
+    }
+
+    var audioHasPrev: Bool { audioIndex > 0 }
+    var audioHasNext: Bool { audioIndex >= 0 && audioIndex < audioList.count - 1 }
+
+    func audioPrevious() { audioStep(-1) }
+    func audioNextTrack() { audioStep(1) }
+
+    /// 上一首 / 下一首 over the locally cached cast audio (the phones only ever push one track at
+    /// a time with one-shot URLs, so navigation works over tracks we have already downloaded).
+    func audioStep(_ delta: Int) {
+        let list = AudioCache.shared.list
+        guard !list.isEmpty, let core = core else { return }
+        let cur = audioIndex >= 0 ? audioIndex : list.count - 1
+        let n = cur + delta
+        guard n >= 0, n < list.count else { return }
+        let e = list[n]
+        let p = AudioCache.shared.path(for: e)
+        guard FileManager.default.fileExists(atPath: p.path) else { return }
+        audioIndex = n
+        audioSource = "dlna"
+        audioTitle = e.title.isEmpty ? p.lastPathComponent : e.title
+        audioArtist = e.artist
+        audioAlbum = e.album
+        audioCover = nil
+        setAudioMode(true)
+        Log.shared.info("audio step \(delta > 0 ? "next" : "prev") → \(n + 1)/\(list.count) \(audioTitle) (\(p.lastPathComponent))")
+        Task { await core.playFromUI(url: p.path, title: audioTitle) }
+        let tKey = audioTitle
+        AudioArtwork.fetch(from: p) { [weak self] img in
+            guard let self = self, let img = img, self.audioSource == "dlna",
+                  self.audioTitle == tKey, self.audioCover == nil else { return }
+            self.audioCover = img
+        }
     }
 
     private func loadAudioCover(_ url: URL) {

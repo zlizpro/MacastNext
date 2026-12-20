@@ -67,7 +67,15 @@ struct AudioPlayerView: View {
                     }
                     .foregroundStyle(.secondary)
                 }
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Button(L.t("◀ 上一首", "◀ Prev")) { model.audioPrevious() }
+                        .disabled(!model.audioHasPrev)
+                    Button(L.t("下一首 ▶", "Next ▶")) { model.audioNextTrack() }
+                        .disabled(!model.audioHasNext)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                HStack(spacing: 8) {
                     Button(playing ? L.t("⏸ 暂停", "⏸ Pause") : L.t("▶ 播放", "▶ Play")) { model.togglePlayPause() }
                     Button(L.t("⏹ 停止", "⏹ Stop")) { model.stopPlayback() }
                 }
@@ -97,14 +105,17 @@ final class AudioWindowController {
     func show() {
         if window == nil {
             let st = SettingsStore.shared.settings
-            let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 440),
+            let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 500),
                                styleMask: [.titled, .closable, .miniaturizable],
                                backing: .buffered, defer: false)
             win.title = AppIdentity.name + " · " + L.t("音频", "Audio")
             win.isReleasedWhenClosed = false
             win.backgroundColor = .windowBackgroundColor
             win.level = st.ontop ? .floating : .normal
-            win.contentView = NSHostingView(rootView: AudioPlayerView(model: AppModel.shared))
+            let hc = NSHostingController(rootView: AudioPlayerView(model: AppModel.shared))
+            hc.sizingOptions = [.preferredContentSize]      // window follows the content height
+            win.contentViewController = hc
+            win.setContentSize(hc.view.fittingSize)
             win.center()
             window = win
         }
