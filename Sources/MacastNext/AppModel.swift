@@ -11,6 +11,10 @@ final class AppModel: ObservableObject {
     @Published var friendlyName: String
     @Published var addressText = ""
     @Published var nowPlaying: NowPlaying?
+    /// Last item reported by the core — kept after `nowPlaying` is cleared (stopped/idle) so we can
+    /// reload it (e.g. tap Play after the player window was closed → reopen the window and continue).
+    private var lastPlayedURL = ""
+    private var lastPlayedTitle = ""
     @Published var settings: AppSettings
     @Published var playerKind: PlayerKind
     @Published var liveChannels: [LiveChannel] = []
@@ -366,8 +370,14 @@ final class AppModel: ObservableObject {
     }
 
     private func updateNowPlaying(_ np: NowPlaying?) {
-        nowPlaying = np
-        let stopped = np == nil || np?.transport == .stopped
+        if let np = np, !np.url.isEmpty, np.transport != .stopped, np.transport != .noMediaPresent {
+            lastPlayedURL = np.url
+            lastPlayedTitle = np.title
+        }
+        // STOPPED / NO_MEDIA_PRESENT → no active playback: clear `nowPlaying` so the menu-bar
+        // "now playing" card disappears by itself (e.g. user closed the mpv player window).
+        let stopped = np == nil || np?.transport == .stopped || np?.transport == .noMediaPresent
+        nowPlaying = stopped ? nil : np
         if stopped && photoMode {
             photoMode = false
             stopPhotoTimer()
@@ -1253,10 +1263,10 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.7.3").
+    /// Called on the main queue with the latest release tag (e.g. "v0.7.4").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.3"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.4"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)
@@ -1294,9 +1304,11 @@ final class AppModel: ObservableObject {
     private var liveRetryTried: Set<String> = []
     private var liveRetrying = false
     func retryLiveIfNeeded() {
+        // `nowPlaying` is nil once the error flipped the transport to STOPPED → fall back to the
+        // last item reported by the core.
+        let curURL = nowPlaying?.url ?? lastPlayedURL
         guard !liveRetrying, let core = core,
-              let np = nowPlaying,
-              let ch = liveChannels.first(where: { $0.url == np.url }),
+              let ch = liveChannels.first(where: { $0.url == curURL }),
               !liveRetryTried.contains(ch.url) else { return }
         liveRetryTried.insert(ch.url)
         liveRetrying = true
@@ -1312,7 +1324,19 @@ final class AppModel: ObservableObject {
 
     func togglePlayPause() {
         guard let core = core else { return }
-        let action = (nowPlaying?.transport == .playing) ? "Pause" : "Play"
+        let transport = nowPlaying?.transport
+        if transport == nil || transport == .stopped || transport == .noMediaPresent {
+            // No active media in the engine (e.g. the mpv window was closed → mpv exited and went
+            // idle): a bare AVTransport Play would only flip the state flag without any window.
+            // Reload the last item instead so the player window comes back and playback continues.
+            let url = nowPlaying?.url ?? lastPlayedURL
+            let title = nowPlaying?.title ?? lastPlayedTitle
+            guard !url.isEmpty else { return }
+            Log.shared.info("togglePlayPause: no active media → reload \(url) (title=\(title))")
+            Task { await core.playFromUI(url: url, title: title) }
+            return
+        }
+        let action = (transport == .playing) ? "Pause" : "Play"
         Task { _ = await core.handle(service: "AVTransport", action: action, params: [:]) }
     }
 

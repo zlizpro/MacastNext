@@ -103,7 +103,7 @@ struct MenuBarView: View {
                 }
             }
 
-            if let np = model.nowPlaying {
+            if let np = model.nowPlaying, np.transport == .playing || np.transport == .pausedPlayback {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(np.title).font(.callout.weight(.semibold)).lineLimit(1)
                     Text("\(np.source) · \(np.transportLabel)")
