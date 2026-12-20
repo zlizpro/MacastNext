@@ -9,6 +9,9 @@ struct ReceivedMessage: Identifiable, Codable, Equatable {
     let source: String          // "localsend" | "web" | "localsend-sent"
     var outgoing: Bool? = nil
     let at: Date
+    var kind: String? = nil        // nil / "text" → text message; "file" → file transfer entry
+    var filePath: String? = nil
+    var fileSize: Int64? = nil
 }
 
 // MARK: - Message list window (幕投 · 消息)
@@ -161,27 +164,65 @@ struct MessageRow: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
-            Text(message.text)
-                .font(.system(size: 13))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button(copied ? L.t("已复制 ✓", "Copied ✓") : L.t("复制", "Copy")) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(message.text, forType: .string)
-                    copied = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                        copied = false
+            if message.kind == "file", let path = message.filePath {
+                fileRow(path: path, size: message.fileSize ?? 0)
+            } else {
+                Text(message.text)
+                    .font(.system(size: 13))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button(copied ? L.t("已复制 ✓", "Copied ✓") : L.t("复制", "Copy")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(message.text, forType: .string)
+                        copied = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            copied = false
+                        }
                     }
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
             }
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .fill(message.outgoing == true ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06)))
+    }
+
+    @ViewBuilder
+    private func fileRow(path: String, size: Int64) -> some View {
+        let url = URL(fileURLWithPath: path)
+        let exists = FileManager.default.fileExists(atPath: path)
+        HStack(spacing: 8) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+                .resizable()
+                .frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(url.lastPathComponent)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(Self.fileSizeText(size) + (exists ? "" : L.t(" · 文件已不在", " · missing")))
+                    .font(.system(size: 11))
+                    .foregroundStyle(exists ? Color.secondary : Color.orange)
+            }
+            Spacer(minLength: 4)
+            if exists {
+                Button(L.t("打开", "Open")) { NSWorkspace.shared.open(url) }
+                    .controlSize(.small)
+                Button(L.t("访达", "Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    .controlSize(.small)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private static func fileSizeText(_ n: Int64) -> String {
+        let f = ByteCountFormatter()
+        f.countStyle = .file
+        return f.string(fromByteCount: n)
     }
 
     private static let timeFormatter: DateFormatter = {

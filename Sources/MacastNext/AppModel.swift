@@ -500,8 +500,12 @@ final class AppModel: ObservableObject {
             sem.wait()
             return result
         }
-        router.onFileReceived = { url in
+        router.onFileReceived = { [weak self] url in
             DispatchQueue.main.async {
+                var sz: Int64 = 0
+                if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+                   let n = attrs[.size] as? Int64 { sz = n }
+                self?.receiveFile(from: L.t("网页", "Web"), url: url, size: sz, source: "web")
                 Notifier.notify(title: AppIdentity.name,
                                 body: L.t("收到文件：\(url.lastPathComponent) → 下载/幕投/",
                                           "File received: \(url.lastPathComponent) → Downloads/幕投/"))
@@ -828,6 +832,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// 收到（或已发送）的文件也进聊天记录：消息窗口里显示文件卡片，可「打开 / 访达」。
+    func receiveFile(from: String, url: URL, size: Int64, source: String) {
+        messages.append(ReceivedMessage(id: UUID(), from: from, text: url.lastPathComponent,
+                                        source: source, at: Date(),
+                                        kind: "file", filePath: url.path, fileSize: size))
+        if messages.count > 100 { messages.removeFirst(messages.count - 100) }
+        saveMessages()
+        Log.shared.info("file message: \(url.lastPathComponent) (\(size) B) from=\(from) source=\(source)")
+    }
+
     func receiveMessage(from: String, text: String, source: String) {
         messages.append(ReceivedMessage(id: UUID(), from: from, text: text, source: source, at: Date()))
         if messages.count > 100 { messages.removeFirst(messages.count - 100) }
@@ -872,6 +886,18 @@ final class AppModel: ObservableObject {
             if ok {
                 self.fileSendStatus = L.t("已发送 \(names.count) 个文件 ✓", "Sent \(names.count) file(s) ✓")
                 Log.shared.info("files sent → \(device.alias): \(names.joined(separator: ", "))")
+                for u in existing {
+                    var sz: Int64 = 0
+                    if let attrs = try? FileManager.default.attributesOfItem(atPath: u.path),
+                       let n = attrs[.size] as? Int64 { sz = n }
+                    self.messages.append(ReceivedMessage(id: UUID(),
+                                                         from: L.t("我 → \(device.alias)", "Me → \(device.alias)"),
+                                                         text: u.lastPathComponent, source: "localsend-sent",
+                                                         outgoing: true, at: Date(),
+                                                         kind: "file", filePath: u.path, fileSize: sz))
+                }
+                if self.messages.count > 100 { self.messages.removeFirst(self.messages.count - 100) }
+                self.saveMessages()
                 Notifier.notify(title: AppIdentity.name,
                                 body: L.t("已发送 \(names.count) 个文件到 \(device.alias)",
                                           "Sent \(names.count) file(s) to \(device.alias)"))
@@ -932,6 +958,9 @@ final class AppModel: ObservableObject {
         }
         svc.onMessage = { [weak self] from, text in
             self?.receiveMessage(from: from, text: text, source: "localsend")
+        }
+        svc.onFileReceived = { [weak self] from, url, size in
+            self?.receiveFile(from: from, url: url, size: size, source: "localsend")
         }
         svc.onDevicesChanged = { [weak self] list in
             guard let self = self else { return }
@@ -1213,10 +1242,10 @@ final class AppModel: ObservableObject {
         return false
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.7.1").
+    /// Called on the main queue with the latest release tag (e.g. "v0.7.2").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.1"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.7.2"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)

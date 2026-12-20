@@ -51,6 +51,8 @@ final class LocalSendService {
 
     /// Called on the main queue when a whole session finished: (#files, bytes, sender alias).
     var onFilesReceived: ((Int, Int64, String) -> Void)?
+    /// Called on the main queue for each received file: (sender alias, saved URL, bytes).
+    var onFileReceived: ((String, URL, Int64) -> Void)?
     /// Called on the main queue when a sender asks to upload (alias, file count).
     var onIncoming: ((String, Int) -> Void)?
     /// Called on the main queue when a text message arrived (sender alias, text).
@@ -615,6 +617,11 @@ final class LocalSendService {
             return Self.json(["error": "save failed"], status: 500)
         }
         Log.shared.info("LocalSend: received \(dest.lastPathComponent) (\(pf.size) B) from \(req.peerIP)")
+        var actualSize = pf.size
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: dest.path),
+           let n = attrs[.size] as? Int64 { actualSize = n }
+        let senderAlias = ses?.alias ?? "?"
+        DispatchQueue.main.async { self.onFileReceived?(senderAlias, dest, actualSize) }
         var finished: (Int, Int64, String)?
         sessionsLock.lock()
         if var s = sessions[sid] {
