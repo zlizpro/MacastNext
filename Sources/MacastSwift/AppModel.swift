@@ -15,6 +15,7 @@ final class AppModel: ObservableObject {
     @Published var playerKind: PlayerKind
     @Published var liveChannels: [LiveChannel] = []
     @Published var castPort: UInt16 = 0
+    @Published var airplayRunning = false
     @Published var updateStatus: String?
     @Published var updateChecking = false
     // cast-photo local slideshow (see PhotoCache)
@@ -33,6 +34,7 @@ final class AppModel: ObservableObject {
     private var core: DLNACore?
     private var gena: GENAEventPump?
     private let castService = CastService()
+    private let airPlayService = AirPlayService()
     private var nva: NVAManager?
     private var didStart = false
 
@@ -342,6 +344,7 @@ final class AppModel: ObservableObject {
         Log.shared.info("MacastSwift started http=\(http.port) name=\(s.friendlyName) player=\(s.player)")
 
         if s.castEnabled { startCastIfNeeded() }
+        if s.airplayEnabled { startAirPlayIfNeeded() }
 
         // Auto check updates at launch (Macast's "Auto Check Updates").
         if s.autoCheckUpdate {
@@ -397,6 +400,8 @@ final class AppModel: ObservableObject {
         ssdp?.stop()
         castService.stop()
         castPort = 0
+        airPlayService.stop()
+        airplayRunning = false
         nva?.stop()
         nva = nil
         engine?.onEvent = nil
@@ -432,6 +437,7 @@ final class AppModel: ObservableObject {
     func stopSync() {
         ssdp?.stop()
         castService.stop()
+        airPlayService.stop()
         nva?.stop()
         engine?.shutdownSync()
         http?.stop()
@@ -457,6 +463,33 @@ final class AppModel: ObservableObject {
         } else {
             castService.stop()
             castPort = 0
+        }
+    }
+
+    // MARK: - AirPlay (external UxPlay sidecar)
+
+    private func startAirPlayIfNeeded() {
+        guard store.settings.airplayEnabled else { return }
+        if AirPlayService.isAvailable {
+            airPlayService.start(name: settings.friendlyName)
+            airplayRunning = airPlayService.running
+        } else {
+            airplayRunning = false
+            Log.shared.error("AirPlay: UxPlay not found — install UxPlay (binary at ~/dev/uxplay-src/uxplay or /opt/homebrew/bin/uxplay)")
+            Notifier.notify(title: AppIdentity.name,
+                            body: L.t("未找到 UxPlay：AirPlay 需要先安装 UxPlay", "UxPlay not found: AirPlay needs UxPlay installed"))
+        }
+    }
+
+    func setAirPlay(_ on: Bool) {
+        guard on != store.settings.airplayEnabled else { return }
+        store.update { $0.airplayEnabled = on }
+        settings = store.settings
+        if on {
+            startAirPlayIfNeeded()
+        } else {
+            airPlayService.stop()
+            airplayRunning = false
         }
     }
 

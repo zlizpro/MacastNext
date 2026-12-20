@@ -90,6 +90,7 @@ enum WebAdmin {
             ["type": "protocol", "title": "DLNA", "desc": "UPnP/DLNA MediaRenderer (AVTransport/RenderingControl/ConnectionManager)", "author": "幕投", "version": version, "platform": "darwin"],
             ["type": "protocol", "title": "NVA 哔哩必连", "desc": "云视听小电视 NirvanaControl 协议 + 弹幕", "author": "幕投", "version": version, "platform": "darwin"],
             ["type": "protocol", "title": "Google Cast", "desc": "外挂 cast-receiver (v2)", "author": "幕投", "version": version, "platform": "darwin"],
+            ["type": "protocol", "title": "AirPlay", "desc": "外挂 UxPlay（iPhone/iPad/Mac 屏幕镜像 + 音频，GPLv3）", "author": "幕投", "version": version, "platform": "darwin"],
         ]
     }
 

@@ -337,7 +337,25 @@ struct SettingsView: View {
             }
             Divider()
             HStack {
-                Text("AirPlay / Miracast / " + L.t("多屏协同", "Multi-Screen"))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("AirPlay")
+                    Text(L.t("UxPlay 外挂（GPLv3）：iPhone / iPad / Mac 屏幕镜像与音频投送",
+                             "UxPlay sidecar (GPLv3): screen mirroring + audio from iPhone / iPad / Mac"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if model.airplayRunning {
+                    Text(L.t("运行中", "Running")).font(.caption).foregroundStyle(.green)
+                } else if !AirPlayService.isAvailable {
+                    Text(L.t("未找到 UxPlay", "UxPlay not found")).font(.caption).foregroundStyle(.orange)
+                }
+                Toggle("", isOn: Binding(get: { model.settings.airplayEnabled }, set: { model.setAirPlay($0) }))
+                    .labelsHidden()
+                    .disabled(!AirPlayService.isAvailable)
+            }
+            Divider()
+            HStack {
+                Text("Miracast / " + L.t("多屏协同", "Multi-Screen"))
                 Spacer()
                 Text(L.t("系统级能力，不做", "System-level, not supported")).foregroundStyle(.secondary)
             }

@@ -1,0 +1,74 @@
+import Foundation
+
+/// AirPlay / screen-mirroring receiver via **UxPlay** (open-source AirPlay2 mirror + audio server,
+/// GPLv3 — https://github.com/FDH2/UxPlay), run as a sidecar process like cast-receiver.
+///
+/// Binary lookup order: bundle `Contents/Resources/bin/uxplay`, `~/dev/uxplay-src/uxplay`,
+/// `/opt/homebrew/bin/uxplay`, `/usr/local/bin/uxplay`. (UxPlay links to Homebrew's GStreamer
+/// stack, so it is not bundled in the app for now — it is optional and off by default.)
+final class AirPlayService {
+    private var proc: Process?
+    private(set) var running = false
+
+    static func resolveBinary() -> String? {
+        let home = NSHomeDirectory()
+        var candidates: [String] = []
+        if let res = Bundle.main.resourceURL?.appendingPathComponent("bin/uxplay").path {
+            candidates.append(res)
+        }
+        candidates.append(home + "/dev/uxplay-src/uxplay")
+        candidates.append("/opt/homebrew/bin/uxplay")
+        candidates.append("/usr/local/bin/uxplay")
+        for c in candidates where FileManager.default.isExecutableFile(atPath: c) { return c }
+        return nil
+    }
+
+    static var isAvailable: Bool { resolveBinary() != nil }
+
+    /// Launch uxplay advertising `name` as the AirPlay receiver name.
+    func start(name: String) {
+        stop()
+        guard let bin = Self.resolveBinary() else {
+            Log.shared.error("AirPlay (uxplay) binary not found — bundle Resources/bin/uxplay, ~/dev/uxplay-src/uxplay, /opt/homebrew/bin/uxplay")
+            return
+        }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: bin)
+        let workDir = NSHomeDirectory() + "/Library/Application Support/MacastSwift"
+        p.currentDirectoryURL = URL(fileURLWithPath: workDir)
+        // -n name : AirPlay receiver name   -nh : don't append "@hostname"
+        // -vsync no : recommended on macOS (timestamp sync drops frames there)
+        p.arguments = ["-n", name, "-nh", "-vsync", "no"]
+        let logPath = NSHomeDirectory() + "/Library/Logs/uxplay.log"
+        FileManager.default.createFile(atPath: logPath, contents: nil)
+        if let fh = FileHandle(forWritingAtPath: logPath) {
+            p.standardOutput = fh
+            p.standardError = fh
+        } else {
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+        }
+        p.terminationHandler = { [weak self] proc in
+            Log.shared.info("AirPlay (uxplay) exited status=\(proc.terminationStatus)")
+            DispatchQueue.main.async {
+                if self?.proc === proc { self?.proc = nil; self?.running = false }
+            }
+        }
+        do {
+            try p.run()
+            proc = p
+            running = true
+            Log.shared.info("AirPlay (uxplay) started pid=\(p.processIdentifier) bin=\(bin) name=\(name)")
+        } catch {
+            Log.shared.error("AirPlay (uxplay) launch failed: \(error.localizedDescription)")
+        }
+    }
+
+    func stop() {
+        guard let p = proc else { return }
+        proc = nil
+        running = false
+        if p.isRunning { p.terminate() }
+        Log.shared.info("AirPlay (uxplay) stopped")
+    }
+}

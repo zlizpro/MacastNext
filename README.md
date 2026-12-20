@@ -7,6 +7,7 @@
 - **DLNA / UPnP 接收端**：AVTransport / RenderingControl / ConnectionManager（SOAP 控制 + GENA 事件 + SSDP 发现），手机的视频投屏、图库投屏可直接发现并投送到 `Macast V2(主机名)`
 - **Google Cast**：可选开启（内置 cast-receiver）
 - **哔哩必连（NVA）**：可选开启，接收哔哩哔哩 TV 端投屏，支持弹幕、换清晰度、自动连播
+- **AirPlay**：可选开启（外挂 UxPlay，GPLv3）——iPhone / iPad / Mac 的屏幕镜像与音频投送；需本机有 UxPlay（`/opt/homebrew/bin/uxplay` 或 `~/dev/uxplay-src/uxplay`）
 - **播放方式**：内嵌 MPV（libmpv）· 外部 mpv · IINA · 系统浏览器 · 直播列表
 - **照片**：原生图片视图（EXIF 自动转正、支持 HEIC、切图无延迟）；投过的照片自动缓存，可「上一张 / 下一张 / 自动轮播」
 - **窗口自适应**：照片与视频窗口都按内容尺寸自动缩放，并遵循「窗口大小」「窗口位置」设置
@@ -46,7 +47,7 @@
 
 ## 更新日志
 
-- **0.3.0**：更名为 **幕投 / Macast Next**（中文显示「幕投」、英文显示「Macast Next」）；直播频道常驻菜单栏面板，不再占用「播放器」选项；直播流失败自动重试一次；关闭播放窗后重选同一频道可重新打开
+- **0.3.0**：更名为 **幕投 / Macast Next**（中文显示「幕投」、英文显示「Macast Next」）；直播频道常驻菜单栏面板，不再占用「播放器」选项；直播流失败自动重试一次；关闭播放窗后重选同一频道可重新打开；新增 **AirPlay** 接收（外挂 UxPlay，设置 → 协议 或菜单栏「接收协议」里开启）
 - **0.2.1**：修复手机断开后再次投播无反应（HTTP keep-alive）、修复重投同一张照片不显示
 - **0.2.0**：首个正式版（2026-12-20）
 
