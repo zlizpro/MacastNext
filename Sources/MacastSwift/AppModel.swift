@@ -629,33 +629,54 @@ final class AppModel: ObservableObject {
         guard !updateChecking else { return }
         updateChecking = true
         updateStatus = L.t("正在检查…", "Checking…")
-        let url = URL(string: "https://api.github.com/repos/zlizpro/MacastSwift/releases/latest")!
-        var req = URLRequest(url: url)
+        // github.com/…/releases/latest → 302 → …/releases/tag/vX.Y.Z: no API rate limit
+        // (api.github.com is rate-limited on shared IPs, so it is only the fallback)
+        let relURL = URL(string: "https://github.com/zlizpro/MacastSwift/releases/latest")!
+        var req = URLRequest(url: relURL)
         req.setValue("MacastV2", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 8
-        URLSession.shared.dataTask(with: req) { [weak self] data, _, err in
-            var msg: String
-            if let err = err {
-                msg = L.t("检查失败：", "Check failed: ") + err.localizedDescription
-            } else if let data = data,
-                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let tag = obj["tag_name"] as? String {
-                let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-                let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.0"
-                msg = latest == cur ? L.t("已是最新版本", "Already up to date")
-                    : L.t("发现新版本 \(latest)", "New version available: \(latest)")
-                if latest != cur {
-                    Notifier.notify(title: "Macast V2", body: L.t("发现新版本 \(latest)（当前 \(cur)）", "New version \(latest) available (current \(cur))"))
+        URLSession.shared.dataTask(with: req) { [weak self] _, resp, err in
+            if err == nil, let final = resp?.url?.absoluteString,
+               let r = final.range(of: "/releases/tag/") {
+                let t = String(final[r.upperBound...]).trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+                if !t.isEmpty {
+                    DispatchQueue.main.async { self?.finishUpdateCheck(tag: t) }
+                    return
                 }
-            } else {
-                msg = L.t("暂无发布记录（或网络不可用）", "No releases found (or network unavailable)")
             }
-            DispatchQueue.main.async {
-                self?.updateChecking = false
-                self?.updateStatus = msg
-                Log.shared.info("update check: \(msg)")
-            }
+            let url = URL(string: "https://api.github.com/repos/zlizpro/MacastSwift/releases/latest")!
+            var req2 = URLRequest(url: url)
+            req2.setValue("MacastV2", forHTTPHeaderField: "User-Agent")
+            req2.timeoutInterval = 8
+            URLSession.shared.dataTask(with: req2) { [weak self] data, _, err2 in
+                if let data = data,
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let t = obj["tag_name"] as? String {
+                    DispatchQueue.main.async { self?.finishUpdateCheck(tag: t) }
+                } else {
+                    let msg = L.t("暂无发布记录（或网络不可用）", "No releases found (or network unavailable)")
+                    DispatchQueue.main.async {
+                        self?.updateChecking = false
+                        self?.updateStatus = msg
+                        Log.shared.info("update check: \(msg) \(err2?.localizedDescription ?? "")")
+                    }
+                }
+            }.resume()
         }.resume()
+    }
+
+    /// Called on the main queue with the latest release tag (e.g. "v0.2.0").
+    private func finishUpdateCheck(tag: String) {
+        let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.0"
+        let msg = latest == cur ? L.t("已是最新版本", "Already up to date")
+            : L.t("发现新版本 \(latest)", "New version available: \(latest)")
+        if latest != cur {
+            Notifier.notify(title: "Macast V2", body: L.t("发现新版本 \(latest)（当前 \(cur)）", "New version \(latest) available (current \(cur))"))
+        }
+        updateChecking = false
+        updateStatus = msg
+        Log.shared.info("update check: \(msg)")
     }
 
     // MARK: - live playlist
