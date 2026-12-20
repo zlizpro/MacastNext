@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build Macast V2 into a self-contained .app bundle (arm64) and ad-hoc sign it.
+# Build 幕投 / Macast Next into a self-contained .app bundle (arm64) and ad-hoc sign it.
 #   - bundles AppIcon.icns, cast-receiver (Google Cast receiver), mpv.app (external mpv engine)
 #   - bundles libmpv + all Homebrew dylib dependencies into Contents/Frameworks with @rpath
 # Usage: Scripts/make_app.sh [--run]
@@ -107,12 +107,12 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleExecutable</key><string>MacastSwift</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.3.0</string>
-    <key>CFBundleVersion</key><string>4</string>
+    <key>CFBundleShortVersionString</key><string>0.3.1</string>
+    <key>CFBundleVersion</key><string>5</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSLocalNetworkUsageDescription</key><string>Macast V2 uses the local network to be discovered by phones and to receive DLNA casting (SSDP).</string>
+    <key>NSLocalNetworkUsageDescription</key><string>幕投 / Macast Next uses the local network to be discovered by phones and to receive DLNA / Cast / AirPlay casting (SSDP).</string>
 </dict>
 </plist>
 PLIST

@@ -4,7 +4,7 @@
 
 ## 功能
 
-- **DLNA / UPnP 接收端**：AVTransport / RenderingControl / ConnectionManager（SOAP 控制 + GENA 事件 + SSDP 发现），手机的视频投屏、图库投屏可直接发现并投送到 `Macast V2(主机名)`
+- **DLNA / UPnP 接收端**：AVTransport / RenderingControl / ConnectionManager（SOAP 控制 + GENA 事件 + SSDP 发现），手机的视频投屏、图库投屏可直接发现并投送到 `幕投(主机名)`
 - **Google Cast**：可选开启（内置 cast-receiver）
 - **哔哩必连（NVA）**：可选开启，接收哔哩哔哩 TV 端投屏，支持弹幕、换清晰度、自动连播
 - **AirPlay**：可选开启——iPhone / iPad / Mac 的屏幕镜像与音频投送（随 app 打包 UxPlay + 精简 GStreamer 运行库，无需另外安装）
@@ -18,7 +18,7 @@
 
 ## 下载与安装
 
-从 [Releases](https://github.com/zlizpro/MacastSwift/releases/latest) 下载最新的 `MacastNext-<版本>-macOS-arm64.zip` 或 `.dmg`。
+从 [Releases](https://github.com/zlizpro/MacastNext/releases/latest) 下载最新的 `MacastNext-<版本>-macOS-arm64.zip` 或 `.dmg`。
 
 - 要求：**Apple Silicon · macOS 14 及以上**
 - 安装：解压 zip 或打开 dmg，把 **Macast Next.app**（中文系统下显示为「幕投」）拖进「应用程序」，启动后在菜单栏看到图标即可
@@ -33,7 +33,7 @@
 - **直播**：设置 → 直播 里编辑 M3U8 频道表并保存（每行 `#EXTINF:-1,频道名`，下一行写播放地址）；把「播放器」设为「直播列表」，在菜单栏面板的「直播频道」下拉里选频道
 - **照片轮播**：投几张照片后，在播放窗底部（或菜单栏面板）点「上一张 / 下一张 / 自动轮播」，间隔在 设置 → 播放 → 图片轮播间隔 调整
 - **设置与数据**：菜单栏图标 → 设置；数据目录 `~/Library/Application Support/MacastSwift/`，日志 `~/Library/Logs/MacastSwift.log`
-- **命令行**：`MacastSwift --version` / `--help` / `--cli`（无界面模式）
+- **命令行**：`"/Applications/Macast Next.app/Contents/MacOS/MacastSwift" --version` / `--help` / `--cli`（无界面模式）
 
 ## 从源码构建
 
@@ -48,6 +48,7 @@
 
 ## 更新日志
 
+- **0.3.1**：音频窗口新增「上一首 / 下一首」（已投曲目本地缓存，可前后切换）；GitHub 仓库更名为 **MacastNext**（更新检查地址同步）
 - **0.3.0**：更名为 **幕投 / Macast Next**（中文显示「幕投」、英文显示「Macast Next」）；直播频道常驻菜单栏面板，不再占用「播放器」选项；直播流失败自动重试一次；关闭播放窗后重选同一频道可重新打开；新增 **AirPlay** 接收（UxPlay + GStreamer 已打包进 app，设置 → 协议 或菜单栏「接收协议」里开启）；新增统一**音频窗口**（DLNA 音频 / AirPlay 音频：封面、歌名、歌手、专辑、进度）
 - **0.2.1**：修复手机断开后再次投播无反应（HTTP keep-alive）、修复重投同一张照片不显示
 - **0.2.0**：首个正式版（2026-12-20）

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simulated 云视听小电视 (Bilibili TV) NVA client for Macast V2 (哔哩必连) verification.
+"""Simulated 云视听小电视 (Bilibili TV) NVA client for 幕投 / Macast Next (哔哩必连) verification.
 
 Usage:
   python3 Scripts/nva_client.py [--host 127.0.0.1] [--port PORT] [--auto-next] [--skip-bili]

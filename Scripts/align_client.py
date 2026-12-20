@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Macast-alignment checks for Macast V2 (2026-12-20):
+"""Macast-alignment checks for 幕投 / Macast Next (2026-12-20):
   A  DLNA extras: SCPD Next/Previous/SetPlayMode + GetVolumeDB/GetVolumeDBRange,
      SOAP SetPlayMode/GetVolumeDB/GetVolumeDBRange, GENA ConnectionManager A_ARG_TYPE_Direction,
      SetAVTransportURI auto-plays without a Play command

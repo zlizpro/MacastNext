@@ -914,7 +914,7 @@ final class AppModel: ObservableObject {
         updateStatus = L.t("正在检查…", "Checking…")
         // github.com/…/releases/latest → 302 → …/releases/tag/vX.Y.Z: no API rate limit
         // (api.github.com is rate-limited on shared IPs, so it is only the fallback)
-        let relURL = URL(string: "https://github.com/zlizpro/MacastSwift/releases/latest")!
+        let relURL = URL(string: "https://github.com/zlizpro/MacastNext/releases/latest")!
         var req = URLRequest(url: relURL)
         req.setValue("MacastNext", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 8
@@ -927,7 +927,7 @@ final class AppModel: ObservableObject {
                     return
                 }
             }
-            let url = URL(string: "https://api.github.com/repos/zlizpro/MacastSwift/releases/latest")!
+            let url = URL(string: "https://api.github.com/repos/zlizpro/MacastNext/releases/latest")!
             var req2 = URLRequest(url: url)
             req2.setValue("MacastNext", forHTTPHeaderField: "User-Agent")
             req2.timeoutInterval = 8
@@ -948,10 +948,10 @@ final class AppModel: ObservableObject {
         }.resume()
     }
 
-    /// Called on the main queue with the latest release tag (e.g. "v0.3.0").
+    /// Called on the main queue with the latest release tag (e.g. "v0.3.1").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.1"
         let msg = latest == cur ? L.t("已是最新版本", "Already up to date")
             : L.t("发现新版本 \(latest)", "New version available: \(latest)")
         if latest != cur {

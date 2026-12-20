@@ -83,7 +83,7 @@ enum AppIcon {
            let img = NSImage(contentsOf: url) {
             return img
         }
-        return NSApp?.applicationIconImage ?? NSImage(systemSymbolName: "tv", accessibilityDescription: "Macast V2")
+        return NSApp?.applicationIconImage ?? NSImage(systemSymbolName: "tv", accessibilityDescription: AppIdentity.name)
     }
 
     /// Menu bar status item image: "color" uses the app icon; "template" is a vector glyph
