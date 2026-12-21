@@ -213,6 +213,7 @@ final class MPVOpenGLView: NSOpenGLView {
 // MARK: - Player window (GL view + SwiftUI HUD overlay)
 
 final class PlayerWindowController: NSWindowController, NSWindowDelegate {
+    deinit { Log.shared.info("player window controller deallocated") }
     let glView: MPVOpenGLView
     let photoView: PhotoImageView
     private let hud: PlayerHUDModel

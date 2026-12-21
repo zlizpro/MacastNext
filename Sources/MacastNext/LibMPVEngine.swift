@@ -18,6 +18,20 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
     private(set) var renderCtx: OpaquePointer?
     private var eventRunning = false
     private let eventQueue = DispatchQueue(label: "MacastNext.libmpv.events")
+    private static let eventQueueKey = DispatchSpecificKey<Void>()
+    private var started = false
+    private var playbackActive = false
+    private var idleTeardownWork: DispatchWorkItem?
+
+    /// Seconds an idle in-process libmpv stays initialised after playback ends before the
+    /// engine releases it (mpv handle, render context, window). Next cast re-initialises.
+    /// Overridable with env MACASTSWIFT_MPV_IDLE_EXIT (tests only, shared with external mpv).
+    private var idleTeardownDelay: TimeInterval {
+        if let s = ProcessInfo.processInfo.environment["MACASTSWIFT_MPV_IDLE_EXIT"], let v = Double(s), v > 0 {
+            return v
+        }
+        return 90
+    }
     private var pendingLoad: (url: String, start: String, fields: String?)?
     /// True while a cast photo is shown in the native photo view (mpv is idle).
     private var photoShowing = false
@@ -36,6 +50,7 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
         self.hwdecEnabled = hwdecEnabled
         self.forceDedicated = forceDedicated
         super.init()
+        eventQueue.setSpecific(key: Self.eventQueueKey, value: ())
         hud.onPlayPause = { [weak self] in self?.hudTogglePlay() }
         hud.onStop = { [weak self] in self?.stopPlayback() }
         hud.onSeek = { [weak self] t in self?.seek(to: String(format: "%.2f", t)) }
@@ -74,12 +89,24 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
 
     // MARK: - lifecycle
 
+    /// Logical start only: libmpv is created lazily on the first load() and released again
+    /// after an idle timeout, so an unused embedded player costs nothing.
     func start() {
-        guard mpv == nil else { return }
+        guard !started else { return }
+        started = true
+        Log.shared.info("libmpv backend ready (launched on first load)")
+    }
+
+    /// Create + initialise libmpv on demand (first cast after launch / after an idle release).
+    /// Main thread only.
+    @discardableResult
+    private func ensureMPV() -> Bool {
+        if mpv != nil { return true }
+        guard started else { return false }
         guard let h = mpv_create() else {
             Log.shared.error("libmpv: mpv_create failed")
             onEvent?(.error("libmpv 初始化失败"))
-            return
+            return false
         }
         mpv = h
         let watchLaterDir = NSHomeDirectory() + "/Library/Application Support/MacastNext/watch_later"
@@ -118,30 +145,53 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
             Log.shared.error("libmpv: mpv_initialize failed: \(String(cString: mpv_error_string(rc)))")
             onEvent?(.error("libmpv 初始化失败"))
             mpv = nil
-            return
+            return false
         }
         let ver = mpv_client_api_version()
         Log.shared.info("libmpv initialized (client api \(ver >> 16).\(ver & 0xFFFF))")
 
+        // state set while no mpv instance existed (volume/mute arrive at startup)
+        if let v = pendingVolume { mpv_set_property_string(h, "volume", String(v)) }
+        if let m = pendingMute { mpv_set_property_string(h, "mute", m ? "yes" : "no") }
+
         observeProperties()
         eventRunning = true
         eventQueue.async { [weak self] in self?.eventLoop() }
+        return true
     }
 
     func shutdown() {
-        DispatchQueue.main.async { [weak self] in self?.teardown() }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.started = false
+            self.teardown()
+        }
     }
 
     func shutdownSync() {
+        let work = {
+            self.started = false
+            self.teardown()
+        }
         if Thread.isMainThread {
-            teardown()
+            work()
         } else {
-            DispatchQueue.main.sync { self.teardown() }
+            DispatchQueue.main.sync(execute: work)
         }
     }
 
     private func teardown() {
-        eventRunning = false
+        idleTeardownWork?.cancel()
+        idleTeardownWork = nil
+        playbackActive = false
+        // Stop the event thread first (wake it up) so it can't touch mpv while we destroy it.
+        if eventRunning {
+            eventRunning = false
+            if let h = mpv { mpv_wakeup(h) }
+            if DispatchQueue.getSpecific(key: Self.eventQueueKey) == nil {
+                eventQueue.sync {}
+            }
+        }
         if let rc = renderCtx {
             windowController?.glView.openGLContext?.makeCurrentContext()
             mpv_render_context_free(rc)
@@ -151,11 +201,53 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
             mpv_terminate_destroy(h)
             mpv = nil
         }
-        // teardown (engine hot-swap) must not look like the user closing the window (→ Stop)
+        // teardown (engine hot-swap / idle release / quit) must not look like the user
+        // closing the window (→ Stop)
         windowController?.onWindowWillClose = nil
         windowController?.shutdownWindow()
         windowController = nil
+        pendingLoad = nil
+        videoW = 0
+        videoH = 0
+        lastVideoFitKey = ""
+        // Ask libmalloc to hand freed pages (mpv buffers, GL driver, window) back to the OS.
+        malloc_zone_pressure_relief(nil, 0)
         Log.shared.info("libmpv shutdown")
+    }
+
+    // MARK: - idle teardown (lazy libmpv lifecycle)
+
+    /// Call when playback has stopped / gone idle: if nothing is playing and no photo is shown,
+    /// release libmpv (handle + render context + window) after the idle delay. Cancelled by
+    /// the next load.
+    private func scheduleIdleTeardownIfNeeded() {
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { [weak self] in self?.scheduleIdleTeardownIfNeeded() }
+            return
+        }
+        guard started, mpv != nil, !photoShowing, !playbackActive else { return }
+        idleTeardownWork?.cancel()
+        let delay = idleTeardownDelay
+        let work = DispatchWorkItem { [weak self] in self?.idleTeardown() }
+        idleTeardownWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        Log.shared.info("libmpv idle → teardown scheduled in \(Int(delay))s")
+    }
+
+    private func cancelIdleTeardown() {
+        guard idleTeardownWork != nil else { return }
+        idleTeardownWork?.cancel()
+        idleTeardownWork = nil
+        Log.shared.info("libmpv idle-teardown cancelled (new load)")
+    }
+
+    private func idleTeardown() {
+        idleTeardownWork = nil
+        guard started, mpv != nil, !photoShowing, !playbackActive else { return }
+        Log.shared.info("libmpv idle for \(Int(idleTeardownDelay))s → releasing to free memory (relaunches on next cast)")
+        teardown()
+        guard started else { return }   // app quit / engine switch raced with the timer
+        Log.shared.info("libmpv idle release complete (will relaunch on next cast)")
     }
 
     // MARK: - PlaybackEngine
@@ -175,6 +267,8 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
             photoShowing = false
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
+                self.cancelIdleTeardown()
+                self.playbackActive = true
                 self.windowController?.hidePhoto()
                 self.lastVideoFitKey = ""
                 let st = SettingsStore.shared.settings
@@ -187,7 +281,10 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
     private func loadViaMPV(url: String, start s: String, parsed: (url: String, httpHeaderFields: String?), displayTitle: String) {
         Log.shared.info("libmpv load requested \(url) start=\(s)")
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, self.mpv != nil else { return }
+            guard let self = self, self.started else { return }
+            self.cancelIdleTeardown()
+            self.playbackActive = true
+            guard self.ensureMPV() else { return }
             self.ensureWindow()
             self.hud.title = displayTitle
             self.hud.position = 0
@@ -216,8 +313,10 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
                     self.loadViaMPV(url: rawURL, start: s, parsed: URLHeaderParser.parse(rawURL), displayTitle: title)
                     return
                 }
-                self.command(["stop"])          // stop any mpv playback (video → photo switch)
+                self.cancelIdleTeardown()
                 self.photoShowing = true
+                self.playbackActive = false
+                self.command(["stop"])          // stop any mpv playback (video → photo switch)
                 self.ensureWindow()
                 self.hud.title = title
                 self.hud.position = 0
@@ -266,6 +365,7 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
     func stopPlayback() {
         if photoShowing {
             photoShowing = false
+            playbackActive = false
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 self.windowController?.hidePhoto()
@@ -274,10 +374,13 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
                 // Photos have no mpv playback → no MPV_EVENT_IDLE; hide the window explicitly
                 // (a Stop from the phone / 断开投播 must close the photo window like external mpv).
                 self.windowController?.hideWindow()
+                self.scheduleIdleTeardownIfNeeded()
             }
             return
         }
+        playbackActive = false
         command(["stop"])
+        scheduleIdleTeardownIfNeeded()
     }
     func seek(to target: String) { command(["seek", target, "absolute"]) }
 
@@ -524,13 +627,26 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
                 }
             case MPV_EVENT_START_FILE:
                 onEvent?(.fileLoaded)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    self.cancelIdleTeardown()
+                    self.playbackActive = true
+                }
             case MPV_EVENT_PLAYBACK_RESTART:
                 onEvent?(.playbackRestart)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    self.cancelIdleTeardown()
+                    self.playbackActive = true
+                }
             case MPV_EVENT_IDLE:
                 onEvent?(.idle)
                 DispatchQueue.main.async { [weak self] in
-                    self?.hud.position = 0
-                    self?.windowController?.hideWindow()
+                    guard let self = self else { return }
+                    self.playbackActive = false
+                    self.hud.position = 0
+                    self.windowController?.hideWindow()
+                    self.scheduleIdleTeardownIfNeeded()
                 }
             default:
                 break
