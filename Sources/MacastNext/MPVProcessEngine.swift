@@ -26,6 +26,18 @@ final class MPVProcessEngine: PlaybackEngine {
     private var running = false
     private var pendingVolume: Int?
     private var pendingLoad: (url: String, start: String, fields: String?)?
+    private var idleTimer: DispatchSourceTimer?
+    private var mpvIsIdle = false
+    private var intentionalExit = false
+
+    /// Seconds an idle mpv child stays around after playback ends before it exits (the next
+    /// cast relaunches it). Overridable with env MACASTSWIFT_MPV_IDLE_EXIT (tests only).
+    private var idleShutdownDelay: TimeInterval {
+        if let s = ProcessInfo.processInfo.environment["MACASTSWIFT_MPV_IDLE_EXIT"], let v = Double(s), v > 0 {
+            return v
+        }
+        return 90
+    }
 
     init(backend: MPVEngineBackend = .mpv, ontop: Bool = true, hwdecEnabled: Bool = true, mpvPath: String? = nil) {
         self.backend = backend
@@ -76,8 +88,10 @@ final class MPVProcessEngine: PlaybackEngine {
         queue.async { [weak self] in self?.startOnQueue() }
     }
 
-    private func startOnQueue(force: Bool = false) {
-        guard !running || force else { return }
+    /// Logical start only — neither backend spawns a process here. mpv is spawned on the first
+    /// load() and exits again after an idle timeout, so nothing runs while nothing is playing.
+    private func startOnQueue() {
+        guard !running else { return }
         running = true
         if backend == .iina {
             // IINA is launched lazily by load(): iina-cli needs the media URL on the command
@@ -85,6 +99,13 @@ final class MPVProcessEngine: PlaybackEngine {
             Log.shared.info("iina backend ready (launched on first load)")
             return
         }
+        Log.shared.info("mpv backend ready (launched on first load)")
+    }
+
+    /// Spawn the external mpv child (called from load() when no process is running).
+    private func spawnMPVOnQueue() {
+        guard running, proc == nil else { return }
+        intentionalExit = false
         guard let mpv = Self.resolveMPVPath(configured: configuredPath) else {
             Log.shared.error("mpv binary not found")
             onEvent?(.error("找不到 mpv 可执行文件"))
@@ -159,6 +180,7 @@ final class MPVProcessEngine: PlaybackEngine {
         }
         attachTerminationHandler(p)
         proc = p
+        mpvIsIdle = false
         Log.shared.info("mpv started pid=\(p.processIdentifier) bin=\(mpv)")
         connectLoop(attempt: 0)
     }
@@ -171,16 +193,19 @@ final class MPVProcessEngine: PlaybackEngine {
                 Log.shared.info("\(self.label) process exited status=\(status)")
                 self.connectionLostIfNeeded()
                 self.proc = nil
+                self.mpvIsIdle = false
+                self.cancelIdleShutdownOnQueue(log: false)
+                let wasIntentional = self.intentionalExit
+                self.intentionalExit = false
                 guard self.running else { return }
-                self.onEvent?(.idle)
-                // mpv is kept alive idle by the app: respawn it. IINA is relaunched by the
-                // next load() instead.
-                guard self.backend == .mpv else { return }
-                self.queue.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-                    guard let self = self, self.running, self.proc == nil else { return }
-                    Log.shared.info("mpv exited unexpectedly — restarting")
-                    self.startOnQueue(force: true)
+                if wasIntentional {
+                    // our own idle-timeout exit — state already reported as stopped/idle
+                    Log.shared.info("\(self.label) idle exit complete (will relaunch on next cast)")
+                    return
                 }
+                // Window closed by the user / process died: report idle (DLNA → STOPPED).
+                // No auto-respawn — the next load() spawns a fresh process.
+                self.onEvent?(.idle)
             }
         }
     }
@@ -260,6 +285,7 @@ final class MPVProcessEngine: PlaybackEngine {
                 setupReadSource()
                 observeProperties()
                 if let v = pendingVolume { sendNow(["set_property", "volume", v]) }
+                cancelIdleShutdownOnQueue()
                 if let pl = pendingLoad {
                     pendingLoad = nil
                     sendLoadNow(url: pl.url, start: pl.start, fields: pl.fields)
@@ -288,6 +314,10 @@ final class MPVProcessEngine: PlaybackEngine {
         guard running || fd >= 0 || proc != nil else { return }
         running = false
         pendingLoad = nil
+        idleTimer?.cancel()
+        idleTimer = nil
+        mpvIsIdle = false
+        intentionalExit = false
         sendNow(["quit"])
         readSource?.cancel()
         readSource = nil
@@ -295,6 +325,42 @@ final class MPVProcessEngine: PlaybackEngine {
         if let p = proc, p.isRunning { p.terminate() }
         proc = nil
         Log.shared.info("\(label) shutdown")
+    }
+
+    // MARK: - idle exit (lazy mpv lifecycle)
+
+    private func scheduleIdleShutdownOnQueue() {
+        guard backend == .mpv, proc != nil else { return }
+        idleTimer?.cancel()
+        let delay = idleShutdownDelay
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + delay)
+        t.setEventHandler { [weak self] in self?.idleShutdownOnQueue() }
+        t.resume()
+        idleTimer = t
+        Log.shared.info("mpv idle → auto-exit scheduled in \(Int(delay))s")
+    }
+
+    private func cancelIdleShutdownOnQueue(log: Bool = true) {
+        guard idleTimer != nil else { return }
+        idleTimer?.cancel()
+        idleTimer = nil
+        if log { Log.shared.info("mpv idle-exit cancelled (new load)") }
+    }
+
+    private func idleShutdownOnQueue() {
+        idleTimer?.cancel()
+        idleTimer = nil
+        guard proc != nil, mpvIsIdle else { return }
+        Log.shared.info("mpv idle for \(Int(idleShutdownDelay))s → exiting to free memory (relaunches on next cast)")
+        intentionalExit = true
+        sendNow(["quit"])
+        let target = proc
+        queue.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self = self, let p = target, p === self.proc, p.isRunning else { return }
+            Log.shared.info("mpv did not exit after quit — terminating")
+            p.terminate()
+        }
     }
 
     // MARK: - commands
@@ -306,6 +372,7 @@ final class MPVProcessEngine: PlaybackEngine {
         Log.shared.info("\(label) load requested \(url) start=\(s)")
         queue.async { [weak self] in
             guard let self = self else { return }
+            self.cancelIdleShutdownOnQueue()
             if self.fd >= 0 {
                 self.sendLoadNow(url: parsed.url, start: s, fields: parsed.httpHeaderFields)
                 return
@@ -319,9 +386,9 @@ final class MPVProcessEngine: PlaybackEngine {
                 }
                 return
             }
-            // mpv: deliver the load once IPC is back (mpv is respawned if it died)
+            // mpv: lazy-spawn the child if needed, deliver the load once IPC is back
             self.pendingLoad = (url: parsed.url, start: s, fields: parsed.httpHeaderFields)
-            if self.proc == nil { self.startOnQueue(force: true) }
+            if self.proc == nil { self.spawnMPVOnQueue() }
         }
     }
 
@@ -467,6 +534,7 @@ final class MPVProcessEngine: PlaybackEngine {
                 break
             }
         case "end-file":
+            scheduleIdleShutdownOnQueue()
             let reason = msg["reason"] as? String ?? ""
             switch reason {
             case "eof": onEvent?(.eof)
@@ -474,11 +542,17 @@ final class MPVProcessEngine: PlaybackEngine {
             default: onEvent?(.ended(reason: reason))
             }
         case "start-file":
+            mpvIsIdle = false
+            cancelIdleShutdownOnQueue()
             onEvent?(.fileLoaded)
         case "playback-restart":
+            mpvIsIdle = false
+            cancelIdleShutdownOnQueue()
             onEvent?(.playbackRestart)
         case "idle":
+            mpvIsIdle = true
             onEvent?(.idle)
+            scheduleIdleShutdownOnQueue()
         default:
             break
         }
