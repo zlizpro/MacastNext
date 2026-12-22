@@ -1,5 +1,7 @@
 # 幕投（Macast Next）
 
+**简体中文** | [English](README.en.md)
+
 原生 Swift 编写的 macOS 菜单栏 **DLNA / Google Cast 投屏接收端**：把手机、平板上的视频、音乐、图片投到 Mac 上播放。它是 [Macast](https://github.com/xfangfang/Macast) 的 Swift 重写版——纯 Swift（仅依赖 Foundation / Darwin），内置 libmpv 播放。
 
 ## 功能
