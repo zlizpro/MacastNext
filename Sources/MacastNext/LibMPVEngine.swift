@@ -5,7 +5,13 @@ import CLibMPV
 /// In-process libmpv engine: mpv_render_context (OpenGL) drawn into an NSOpenGLView inside
 /// our own NSWindow, with a SwiftUI HUD overlay. Replaces the external mpv process (M4).
 final class LibMPVEngine: NSObject, PlaybackEngine {
-    var onEvent: ((PlaybackEvent) -> Void)?
+    private let eventLock = NSLock()
+    private var _onEvent: ((PlaybackEvent) -> Void)?
+    /// Set on the main thread, called from the mpv event thread / the DLNA actor → guard the slot.
+    var onEvent: ((PlaybackEvent) -> Void)? {
+        get { eventLock.lock(); defer { eventLock.unlock() }; return _onEvent }
+        set { eventLock.lock(); _onEvent = newValue; eventLock.unlock() }
+    }
     var onPhotoPrev: (() -> Void)?
     var onPhotoNext: (() -> Void)?
     var onPhotoToggleAuto: (() -> Void)?
@@ -35,6 +41,8 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
     private var pendingLoad: (url: String, start: String, fields: String?)?
     /// True while a cast photo is shown in the native photo view (mpv is idle).
     private var photoShowing = false
+    /// Bumped for every photo/video load so a slow ImageIO decode that finishes late is dropped.
+    private var photoLoadToken = 0
     /// Displayed video size (mpv dwidth/dheight) — the window adapts to it like the photo view.
     private var videoW = 0
     private var videoH = 0
@@ -127,7 +135,6 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
             ("input-vo-keyboard", "no"),
             ("osc", "no"),
             ("osd-level", "0"),
-            ("audio-display", "no"),
             ("force-window", "no"),
             ("load-scripts", "no"),
             ("ytdl", "no"),
@@ -184,6 +191,7 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
         idleTeardownWork?.cancel()
         idleTeardownWork = nil
         playbackActive = false
+        photoLoadToken &+= 1          // drop a late photo decode that would resurrect the window
         // Stop the event thread first (wake it up) so it can't touch mpv while we destroy it.
         if eventRunning {
             eventRunning = false
@@ -250,9 +258,19 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
         Log.shared.info("libmpv idle release complete (will relaunch on next cast)")
     }
 
+    /// Most PlaybackEngine calls arrive from the DLNA actor / background queues; the mpv handle,
+    /// the window and every state variable below are main-thread owned → marshal them here.
+    private func onMain(_ block: @escaping () -> Void) {
+        if Thread.isMainThread { block() } else { DispatchQueue.main.async(execute: block) }
+    }
+
     // MARK: - PlaybackEngine
 
     func load(url: String, start: String, title: String?) {
+        onMain { [weak self] in self?.loadOnMain(url: url, start: start, title: title) }
+    }
+
+    private func loadOnMain(url: String, start: String, title: String?) {
         let s = start.isEmpty ? "0" : start
         let parsed = URLHeaderParser.parse(url)
         let fallback = URL(string: parsed.url)?.lastPathComponent ?? "正在播放"
@@ -265,21 +283,19 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
         }
         if photoShowing {
             photoShowing = false
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                self.cancelIdleTeardown()
-                self.playbackActive = true
-                self.windowController?.hidePhoto()
-                self.lastVideoFitKey = ""
-                let st = SettingsStore.shared.settings
-                self.windowController?.applyGeometry(size: st.playerWindowSize, position: st.playerWindowPosition)
-            }
+            cancelIdleTeardown()
+            playbackActive = true
+            windowController?.hidePhoto()
+            lastVideoFitKey = ""
+            let st = SettingsStore.shared.settings
+            windowController?.applyGeometry(size: st.playerWindowSize, position: st.playerWindowPosition)
         }
         loadViaMPV(url: url, start: s, parsed: parsed, displayTitle: displayTitle)
     }
 
     private func loadViaMPV(url: String, start s: String, parsed: (url: String, httpHeaderFields: String?), displayTitle: String) {
         Log.shared.info("libmpv load requested \(url) start=\(s)")
+        photoLoadToken &+= 1
         DispatchQueue.main.async { [weak self] in
             guard let self = self, self.started else { return }
             self.cancelIdleTeardown()
@@ -304,10 +320,12 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
 
     private func loadPhoto(path: String, title: String, rawURL: String, start s: String) {
         Log.shared.info("photo view load \(path) title=\(title)")
+        photoLoadToken &+= 1
+        let token = photoLoadToken
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let (cg, px) = LibMPVEngine.decodePhoto(path: path)
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                guard let self = self, token == self.photoLoadToken else { return }   // a newer load won
                 guard let cg = cg else {
                     Log.shared.error("photo view: ImageIO could not decode \(path) → mpv fallback")
                     self.loadViaMPV(url: rawURL, start: s, parsed: URLHeaderParser.parse(rawURL), displayTitle: title)
@@ -351,8 +369,8 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
         return (cg, size)
     }
 
-    func play() { setFlag("pause", false) }
-    func pause() { setFlag("pause", true) }
+    func play() { onMain { self.setFlag("pause", false) } }
+    func pause() { onMain { self.setFlag("pause", true) } }
     /// Flag properties via mpv_set_property_string("yes"/"no") — `command(["set_property","pause","no"])`
     /// fails with invalid parameter in mpv 0.42 (string→flag conversion only works for some props).
     private func setFlag(_ name: String, _ value: Bool) {
@@ -363,57 +381,67 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
         }
     }
     func stopPlayback() {
+        onMain { [weak self] in self?.stopPlaybackOnMain() }
+    }
+
+    private func stopPlaybackOnMain() {
         if photoShowing {
             photoShowing = false
             playbackActive = false
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                self.windowController?.hidePhoto()
-                let st = SettingsStore.shared.settings
-                self.windowController?.applyGeometry(size: st.playerWindowSize, position: st.playerWindowPosition)
-                // Photos have no mpv playback → no MPV_EVENT_IDLE; hide the window explicitly
-                // (a Stop from the phone / 断开投播 must close the photo window like external mpv).
-                self.windowController?.hideWindow()
-                self.scheduleIdleTeardownIfNeeded()
-            }
+            photoLoadToken &+= 1
+            windowController?.hidePhoto()
+            let st = SettingsStore.shared.settings
+            windowController?.applyGeometry(size: st.playerWindowSize, position: st.playerWindowPosition)
+            // Photos have no mpv playback → no MPV_EVENT_IDLE; hide the window explicitly
+            // (a Stop from the phone / 断开投播 must close the photo window like external mpv).
+            windowController?.hideWindow()
+            scheduleIdleTeardownIfNeeded()
             return
         }
         playbackActive = false
         command(["stop"])
         scheduleIdleTeardownIfNeeded()
     }
-    func seek(to target: String) { command(["seek", target, "absolute"]) }
+    func seek(to target: String) { onMain { self.command(["seek", target, "absolute"]) } }
 
     func setVolume(_ v: Int) {
         let c = max(0, min(100, v))
-        pendingVolume = c
-        guard let h = mpv else { return }
-        mpv_set_property_string(h, "volume", String(c))
+        onMain { [weak self] in
+            guard let self = self else { return }
+            self.pendingVolume = c
+            guard let h = self.mpv else { return }
+            mpv_set_property_string(h, "volume", String(c))
+        }
     }
 
     func setMute(_ m: Bool) {
-        pendingMute = m
-        guard let h = mpv else { return }
-        mpv_set_property_string(h, "mute", m ? "yes" : "no")
+        onMain { [weak self] in
+            guard let self = self else { return }
+            self.pendingMute = m
+            guard let h = self.mpv else { return }
+            mpv_set_property_string(h, "mute", m ? "yes" : "no")
+        }
     }
 
     // MARK: - NVA extras (speed / danmaku subtitle / OSD text / title)
 
     func setSpeed(_ speed: Double) {
-        guard let h = mpv else { return }
-        mpv_set_property_string(h, "speed", String(format: "%g", speed))
+        onMain { [weak self] in
+            guard let self = self, let h = self.mpv else { return }
+            mpv_set_property_string(h, "speed", String(format: "%g", speed))
+        }
     }
 
     func setSubtitleFile(_ path: String) {
-        command(["sub-add", path, "select"])
+        onMain { self.command(["sub-add", path, "select"]) }
     }
 
     func setSubtitleVisibility(_ visible: Bool) {
-        setFlag("sub-visibility", visible)
+        onMain { self.setFlag("sub-visibility", visible) }
     }
 
     func showText(_ text: String, durationMs: Int) {
-        command(["show-text", text, String(durationMs)])
+        onMain { self.command(["show-text", text, String(durationMs)]) }
     }
 
     func setTitle(_ title: String) {
@@ -452,13 +480,15 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
         )
         let apiType = strdup(MPV_RENDER_API_TYPE_OPENGL)!
         defer { free(apiType) }
-        var params: [mpv_render_param] = [
-            mpv_render_param(type: MPV_RENDER_PARAM_API_TYPE, data: UnsafeMutableRawPointer(apiType)),
-            mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, data: &initParams),
-            mpv_render_param(type: MPV_RENDER_PARAM_INVALID, data: nil),
-        ]
         var ctx: OpaquePointer?
-        let rc = mpv_render_context_create(&ctx, h, &params)
+        let rc: Int32 = withUnsafeMutablePointer(to: &initParams) { initPtr in
+            var params: [mpv_render_param] = [
+                mpv_render_param(type: MPV_RENDER_PARAM_API_TYPE, data: UnsafeMutableRawPointer(apiType)),
+                mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, data: UnsafeMutableRawPointer(initPtr)),
+                mpv_render_param(type: MPV_RENDER_PARAM_INVALID, data: nil),
+            ]
+            return mpv_render_context_create(&ctx, h, &params)
+        }
         guard rc >= 0, let ctx = ctx else {
             Log.shared.error("mpv_render_context_create failed: \(String(cString: mpv_error_string(rc)))")
             return
@@ -644,6 +674,9 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self else { return }
                     self.playbackActive = false
+                    // Stopping mpv to show a cast photo also ends in IDLE — the photo view is
+                    // the window now, so leave it alone (it hides on STOPPED via stopPlayback).
+                    if self.photoShowing { return }
                     self.hud.position = 0
                     self.windowController?.hideWindow()
                     self.scheduleIdleTeardownIfNeeded()
@@ -705,13 +738,14 @@ final class LibMPVEngine: NSObject, PlaybackEngine {
     /// mpv reports dwidth/dheight when a new video gets decoded: resize the window to the video
     /// (bounded by the 窗口大小 setting, placed per 窗口位置) — the video counterpart of photo fit.
     private func videoSizeChanged() {
+        let w = videoW, h = videoH   // read on the event thread, carry the values to main
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, !self.photoShowing, self.videoW > 0, self.videoH > 0 else { return }
-            let key = "\(self.videoW)x\(self.videoH)"
+            guard let self = self, !self.photoShowing, w > 0, h > 0 else { return }
+            let key = "\(w)x\(h)"
             guard key != self.lastVideoFitKey else { return }
             self.lastVideoFitKey = key
             Log.shared.info("video size \(key) → fit window")
-            self.windowController?.fitWindowToVideo(pixelSize: NSSize(width: self.videoW, height: self.videoH))
+            self.windowController?.fitWindowToVideo(pixelSize: NSSize(width: w, height: h))
         }
     }
 }

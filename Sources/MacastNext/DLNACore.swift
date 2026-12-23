@@ -302,12 +302,26 @@ actor DLNACore {
                          volume: state.volume)
     }
 
-    /// Called right before attaching a fresh engine after a settings reload.
-    /// `resuming`: a new engine emits an initial idle event — arm the suppression flags so it
-    /// does not flip the preserved PLAYING/PAUSED state to STOPPED before the reload load begins.
-    func engineReloaded(resuming: Bool) {
+    /// Hot-swap the engine in a single actor step (settings reload): snapshot the state, point
+    /// the core at the new engine, re-arm the suppress flags and resume the current item. A cast
+    /// arriving during the swap is picked up by the snapshot — it can never be handed to the
+    /// shutting-down old engine and lost.
+    @discardableResult
+    func swapEngine(_ newEngine: PlaybackEngine) -> Bool {
+        let snap = playbackSnapshot()
+        engine = newEngine
+        newEngine.start()
+        newEngine.setVolume(state.volume)
+        let resuming = !snap.url.isEmpty && (snap.transport == .playing || snap.transport == .pausedPlayback)
         autoAdvancing = false
         suppressStopEnded = resuming
+        notifyDisplay()
+        if resuming {
+            Log.shared.info("engine reload: resume \(snap.url.prefix(80)) at \(String(format: "%.1f", snap.position))s state=\(snap.transport.rawValue)")
+            newEngine.load(url: snap.url, start: String(format: "%.1f", snap.position), title: snap.title)
+            if snap.transport == .pausedPlayback { newEngine.pause() }
+        }
+        return resuming
     }
 
     // MARK: - NVA (哔哩必连) support

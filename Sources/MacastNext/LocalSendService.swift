@@ -76,6 +76,7 @@ final class LocalSendService {
         var files: [String: Pending]
         var done: Set<String> = []
         var bytes: Int64 = 0
+        let createdAt: Date = Date()
     }
     private var sessions: [String: Session] = [:]
     private let sessionsLock = NSLock()
@@ -83,11 +84,6 @@ final class LocalSendService {
     init(alias: String, fingerprint: String) {
         self.alias = alias
         self.fingerprint = fingerprint
-    }
-
-    func updateAlias(_ name: String) {
-        alias = name
-        if running { sendMulticast(announce: true) }
     }
 
     // MARK: - lifecycle
@@ -144,6 +140,10 @@ final class LocalSendService {
         var yes: Int32 = 1
         setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
         setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, &yes, socklen_t(MemoryLayout<Int32>.size))
+        // Wake the receive loop periodically so stop() (running=false) is noticed even when the
+        // descriptor was closed from another thread.
+        var tv = timeval(tv_sec: 1, tv_usec: 0)
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
         var addr = sockaddr_in()
         addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         addr.sin_family = sa_family_t(AF_INET)
@@ -579,6 +579,8 @@ final class LocalSendService {
             return Self.json(["error": "no files"], status: 400)
         }
         sessionsLock.lock()
+        let cutoff = Date().addingTimeInterval(-600)   // abandoned prepare-uploads expire after 10 min
+        sessions = sessions.filter { $0.value.createdAt > cutoff }
         sessions[sid] = Session(alias: senderAlias, peer: req.peerIP, files: pending)
         sessionsLock.unlock()
         Log.shared.info("LocalSend: prepare-upload from \(senderAlias) (\(req.peerIP)) files=\(pending.count) [\(pending.values.map { $0.fileName }.joined(separator: ", "))]")

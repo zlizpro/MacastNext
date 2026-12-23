@@ -86,9 +86,5 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         }
     }
 
-    func closePopover() {
-        if popover.isShown { popover.performClose(nil) }
-    }
-
     var isPopoverShown: Bool { popover.isShown }
 }

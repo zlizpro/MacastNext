@@ -20,6 +20,11 @@ let package = Package(
             name: "MacastNext",
             dependencies: ["CLibMPV"],
             path: "Sources/MacastNext",
+            swiftSettings: [
+                // NSOpenGLView / OpenGL are deprecated since macOS 10.14 but still the API the
+                // libmpv render context draws through → silence the 16 deprecation warnings.
+                .unsafeFlags(["-Xcc", "-DGL_SILENCE_DEPRECATION"]),
+            ],
             linkerSettings: [
                 .unsafeFlags(["-L\(mpvLibDir)"]),
                 .linkedLibrary("mpv"),

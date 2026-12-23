@@ -8,4 +8,6 @@ dist/
 xcuserdata/
 Assets/mpv.app/
 Assets/x86_64/
+Assets/arm64/
 build-x86/
+.audit/

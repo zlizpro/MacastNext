@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Build the x86_64 libmpv Frameworks closure for the Intel build from IINA's bundled
-(universal) libmpv + dylibs (IINA.app/Contents/Frameworks).
+"""Build the libmpv Frameworks closure from IINA's bundled (universal) libmpv + dylibs
+(IINA.app/Contents/Frameworks), thinned to one architecture.
 
-Output: Assets/x86_64/Frameworks/*.dylib (thin x86_64, install names @loader_path/…, ad-hoc signed).
+Usage: make_x86_frameworks.py [x86_64|arm64]      (default x86_64)
+Output: Assets/<arch>/Frameworks/*.dylib (thin <arch>, install names @loader_path/…, ad-hoc signed).
+
+The thin slices keep IINA's older deployment target (minos 11.0), unlike Homebrew's bottle
+built for the current macOS — that is what lets the app run on the macOS version it claims.
 """
 import os, subprocess, shutil, sys
 
 IINA_FW = "/Applications/IINA.app/Contents/Frameworks"
-OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Assets/x86_64/Frameworks")
-ARCH = "x86_64"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ARCH = sys.argv[1] if len(sys.argv) > 1 else "x86_64"
+OUT = os.path.join(ROOT, "Assets", ARCH, "Frameworks")
 
 def otool_deps(path):
     out = subprocess.run(["otool", "-L", path], capture_output=True, text=True).stdout
@@ -61,8 +66,17 @@ def main():
                 base = dep.split("/", 1)[1]
                 run("install_name_tool", "-change", dep, "@loader_path/" + base, dst)
         run("codesign", "--force", "--sign", "-", dst)
-    print("x86_64 Frameworks:", len(queue), "dylibs ->", OUT)
+    print(f"{ARCH} Frameworks:", len(queue), "dylibs ->", OUT)
     if missing: print("MISSING:", missing[:10])
+    # linker stub dir (-L<dir> -lmpv): same layout as Assets/x86_64/lib
+    libdir = os.path.join(ROOT, "Assets", ARCH, "lib")
+    os.makedirs(libdir, exist_ok=True)
+    for link, target in (("libmpv.2.dylib", "../Frameworks/libmpv.2.dylib"),
+                         ("libmpv.dylib", "libmpv.2.dylib")):
+        p = os.path.join(libdir, link)
+        if os.path.islink(p) or os.path.exists(p):
+            os.remove(p)
+        os.symlink(target, p)
     return 0
 
 if __name__ == "__main__":

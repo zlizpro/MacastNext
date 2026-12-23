@@ -14,7 +14,8 @@ final class NVAManager: @unchecked Sendable {
     private var running = false
     private var core: DLNACore?
 
-    // shared episode list (from card/view_v2)
+    // shared episode list (from card/view_v2) — written on cmdQueue, read on the DLNA hook queue
+    private let stateLock = NSLock()
     private var playList: [BiliAPI.PlayItem] = []
     private var playIndex = 0
     private var mediaPlaying = false
@@ -66,6 +67,7 @@ final class NVAManager: @unchecked Sendable {
             close(fd)
             return
         }
+        clients.removeAll { $0.isTerminated }   // drop dead connections from earlier sessions
         if !uuid.isEmpty, let existing = clients.first(where: { $0.uuid == uuid }) {
             if existing.session == session {
                 // same device, same session: phone lost the TCP link and reconnected
@@ -136,8 +138,10 @@ final class NVAManager: @unchecked Sendable {
     }
 
     func setPlayList(_ items: [BiliAPI.PlayItem], index: Int) {
+        stateLock.lock()
         playList = items
         playIndex = index
+        stateLock.unlock()
         Log.shared.info("NVA play list: \(items.count) items, index \(index)")
     }
 
@@ -146,10 +150,11 @@ final class NVAManager: @unchecked Sendable {
         switch state {
         case "PLAYING":
             broadcast("OnPlayState", ["playState": 4])
-            if !mediaPlaying {
-                broadcast("PLAY_SUCCESS")
-                mediaPlaying = true
-            }
+            stateLock.lock()
+            let wasPlaying = mediaPlaying
+            mediaPlaying = true
+            stateLock.unlock()
+            if !wasPlaying { broadcast("PLAY_SUCCESS") }
             return
         case "PAUSED_PLAYBACK":
             broadcast("OnPlayState", ["playState": 5])
@@ -158,10 +163,12 @@ final class NVAManager: @unchecked Sendable {
             broadcast("OnPlayState", ["playState": 7])
         case "NO_MEDIA_PRESENT":
             broadcast("OnPlayState", ["playState": 6])
+            stateLock.lock()
             let nextIndex = playIndex + 1
             playIndex = nextIndex
-            if nextIndex < playList.count {
-                let next = playList[nextIndex]
+            let next: BiliAPI.PlayItem? = nextIndex < playList.count ? playList[nextIndex] : nil
+            stateLock.unlock()
+            if let next = next {
                 Log.shared.info("NVA auto-next episode \(nextIndex + 1): \(next.title)")
                 if let c = liveClients().first { c.playNextEpisode(next) }
             } else {
@@ -170,7 +177,9 @@ final class NVAManager: @unchecked Sendable {
         default:
             break
         }
+        stateLock.lock()
         mediaPlaying = false
+        stateLock.unlock()
     }
 
     func onProgress(position: Double, duration: Double) {
@@ -340,7 +349,11 @@ final class NVAClient: @unchecked Sendable {
             terminate(reason: "peer closed")
             return
         }
-        lock.lock(); cache.append(contentsOf: buf[0..<n]); lock.unlock()
+        lock.lock()
+        cache.append(contentsOf: buf[0..<n])
+        let overflow = cache.count > 4_000_000
+        lock.unlock()
+        if overflow { terminate(reason: "frame cache overflow"); return }
         parseCache()
     }
 

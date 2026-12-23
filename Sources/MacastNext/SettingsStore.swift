@@ -90,39 +90,58 @@ final class SettingsStore {
     static let shared = SettingsStore()
 
     let path: URL
-    private(set) var settings: AppSettings
+    private let lock = NSLock()
+    private var _settings: AppSettings
+
+    /// Thread-safe snapshot: read from any thread/queue (SSDP timer, mpv queue, main).
+    var settings: AppSettings {
+        lock.lock()
+        defer { lock.unlock() }
+        return _settings
+    }
 
     private init() {
         let dir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/MacastNext", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         path = dir.appendingPathComponent("settings.json")
+        var loaded = false
         if let data = try? Data(contentsOf: path),
            let s = try? JSONDecoder().decode(AppSettings.self, from: data) {
-            settings = s
+            _settings = s
+            loaded = true
         } else {
-            settings = AppSettings()
-            save()
+            _settings = AppSettings()
         }
         Log.shared.info("settings loaded from \(path.path)")
+        if !loaded { write(_settings) }
     }
 
-    func save() {
+    private func write(_ s: AppSettings) {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? enc.encode(settings) {
+        if let data = try? enc.encode(s) {
             try? data.write(to: path, options: .atomic)
         }
     }
 
+    func save() {
+        write(settings)
+    }
+
     func update(_ mutate: (inout AppSettings) -> Void) {
-        mutate(&settings)
-        save()
+        lock.lock()
+        mutate(&_settings)
+        let snapshot = _settings
+        lock.unlock()
+        write(snapshot)
     }
 
     /// Replace the whole settings struct (web admin JSON editor) and persist it.
     func replace(_ newSettings: AppSettings) {
-        settings = newSettings
-        save()
+        lock.lock()
+        _settings = newSettings
+        lock.unlock()
+        write(newSettings)
     }
 }

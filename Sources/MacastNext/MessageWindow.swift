@@ -232,6 +232,7 @@ struct MessageRow: View {
     }()
 }
 
+@MainActor
 final class MessageWindowController {
     static let shared = MessageWindowController()
     private var window: NSWindow?

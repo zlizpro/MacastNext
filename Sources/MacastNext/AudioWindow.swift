@@ -97,6 +97,7 @@ struct AudioPlayerView: View {
     }
 }
 
+@MainActor
 final class AudioWindowController {
     static let shared = AudioWindowController()
     private var window: NSWindow?
@@ -124,9 +125,5 @@ final class AudioWindowController {
 
     func hide() {
         window?.orderOut(nil)
-    }
-
-    func applyOntop(_ ontop: Bool) {
-        window?.level = ontop ? .floating : .normal
     }
 }

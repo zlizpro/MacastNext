@@ -42,6 +42,15 @@ final class Router {
         return resp
     }
 
+    /// Web admin routes are local-only (the server listens on 0.0.0.0 for casting clients).
+    private func isLoopback(_ ip: String) -> Bool {
+        ip.hasPrefix("127.") || ip == "::1"
+    }
+
+    private func adminForbidden() -> HTTPResponse {
+        HTTPResponse(status: 403, contentType: "text/plain", body: "forbidden: admin is local-only")
+    }
+
     private func route(_ req: HTTPRequest) -> HTTPResponse {
         // NVA long-connection setup: SETUP (new), RESTORE / STARTRESTORE (re-attach after reconnect)
         if req.method == "SETUP" || req.method == "RESTORE" || req.method == "STARTRESTORE" {
@@ -69,9 +78,13 @@ final class Router {
         case ("GET", "/dlna/ConnectionManager.xml"):
             return HTTPResponse(status: 200, contentType: "text/xml; charset=\"utf-8\"", body: DeviceXML.connectionManagerSCPD)
         case ("GET", "/api"):
+            guard isLoopback(req.peerIP) else { return adminForbidden() }
             return WebAdmin.api(query: req.query)
         case ("GET", "/"):
             // Advanced setting page (FAQ + JSON config editor + logs), like Macast's http://127.0.0.1:<port>/
+            // Local-only: the HTTP server is on 0.0.0.0 for casting clients, but the admin page
+            // (settings/JSON replace, logs) must not be reachable from the LAN.
+            guard isLoopback(req.peerIP) else { return adminForbidden() }
             return WebAdmin.page()
         case ("GET", "/files"):
             // Web upload page for phones (browser → ~/Downloads/幕投/) — complements the LocalSend receiver
@@ -81,6 +94,7 @@ final class Router {
         }
 
         if req.method == "POST", req.path == "/" || req.path.isEmpty {
+            guard isLoopback(req.peerIP) else { return adminForbidden() }
             return handleSaveSettings(req)
         }
         if req.method == "POST", req.path == "/cast-forward" {

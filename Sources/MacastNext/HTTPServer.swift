@@ -115,6 +115,7 @@ final class HTTPServer {
     func stop() {
         running = false
         if listenSock >= 0 {
+            shutdown(listenSock, SHUT_RDWR)   // wake the accept() blocked on the accept thread
             close(listenSock)
             listenSock = -1
         }

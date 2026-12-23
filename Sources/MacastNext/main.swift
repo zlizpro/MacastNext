@@ -1,8 +1,13 @@
 import Foundation
 import AppKit
+import Darwin
 
 // Entry point: `幕投 --cli` runs headless (like Macast's `macast-cli`), otherwise the
 // SwiftUI menu bar app starts.
+// A write()/send() to a socket whose peer already went away raises SIGPIPE (default: terminate).
+// Our HTTP server, mpv IPC and NVA sockets all write to network peers → ignore it process-wide.
+signal(SIGPIPE, SIG_IGN)
+
 // 0.8.2: internal rename MacastSwift → MacastNext (data/cache dirs) — migrate once before anything
 // reads the settings store.
 LegacyMigration.run()

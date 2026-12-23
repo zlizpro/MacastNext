@@ -20,7 +20,18 @@ else
   BUILD_OUT="build"
   BIN=".build/release/MacastNext"
   LSMIN="14.0"
-  swift build -c release
+  # the IINA-derived libmpv closure is not committed (Assets/arm64 is gitignored like the x86
+  # one) → regenerate it on demand when IINA is installed
+  if [[ ! -d "Assets/arm64/lib" && -d "/Applications/IINA.app/Contents/Frameworks" ]]; then
+    python3 Scripts/make_x86_frameworks.py arm64 || echo "warning: arm64 libmpv closure generation failed (falling back to Homebrew libmpv)"
+  fi
+  if [[ -d "Assets/arm64/lib" ]]; then
+    # link against the IINA-derived closure (minos 11.0) instead of Homebrew's bottle, which is
+    # built for the current macOS and triggers the ld "built for newer version" warning
+    MACAST_MPV_LIBDIR="$(pwd)/Assets/arm64/lib" swift build -c release
+  else
+    swift build -c release
+  fi
 fi
 
 APP="$BUILD_OUT/Macast Next.app"
@@ -68,20 +79,17 @@ brew_find() {
   cand="$(find /opt/homebrew/Cellar -maxdepth 6 -name "$base" 2>/dev/null | head -1)"
   print -r -- "$cand"
 }
-if [[ "$ARCH" == "x86_64" ]]; then
-  # x86_64: prebuilt closure (thin x86_64 slices of the universal libmpv from IINA, see
-  # Scripts/make_x86_frameworks.py), install names already @loader_path/…
-  if [[ -d "Assets/x86_64/Frameworks" ]]; then
-    cp Assets/x86_64/Frameworks/*.dylib "$FW/"
-    mpvdep=$(otool -L "$APP/Contents/MacOS/MacastNext" | awk '/libmpv/{print $1; exit}')
-    if [[ -n "$mpvdep" && "$mpvdep" != "@rpath/libmpv.2.dylib" ]]; then
-      install_name_tool -change "$mpvdep" "@rpath/libmpv.2.dylib" "$APP/Contents/MacOS/MacastNext"
-    fi
-    install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/MacastNext" 2>/dev/null || true
-    echo "bundled x86_64 libmpv + $(ls "$FW" | wc -l | tr -d ' ') dylibs → Frameworks"
-  else
-    echo "warning: Assets/x86_64/Frameworks missing (embedded MPV engine will not load)"
+if [[ -d "Assets/$ARCH/Frameworks" ]]; then
+  # per-arch prebuilt closure (thin slices of the universal libmpv from IINA, see
+  # Scripts/make_x86_frameworks.py; IINA's dylibs target an older macOS than Homebrew's bottle),
+  # install names already @loader_path/…
+  cp "Assets/$ARCH/Frameworks"/*.dylib "$FW/"
+  mpvdep=$(otool -L "$APP/Contents/MacOS/MacastNext" | awk '/libmpv/{print $1; exit}')
+  if [[ -n "$mpvdep" && "$mpvdep" != "@rpath/libmpv.2.dylib" ]]; then
+    install_name_tool -change "$mpvdep" "@rpath/libmpv.2.dylib" "$APP/Contents/MacOS/MacastNext"
   fi
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/MacastNext" 2>/dev/null || true
+  echo "bundled $ARCH libmpv + $(ls "$FW" | wc -l | tr -d ' ') dylibs → Frameworks"
 elif [[ -f "$LIBMPV_SRC" ]]; then
   cp "$LIBMPV_SRC" "$FW/libmpv.2.dylib"
   typeset -a queue

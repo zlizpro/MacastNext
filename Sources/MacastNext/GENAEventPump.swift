@@ -44,6 +44,10 @@ actor GENAEventPump {
         }
 
         guard let cb = callbackHeader, let urls = Self.parseCallbacks(cb), !urls.isEmpty else { return nil }
+        guard subs.count < 64 else {   // guards against SUBSCRIBE spam from the LAN
+            Log.shared.error("GENA subscribe rejected: too many subscriptions (\(subs.count))")
+            return nil
+        }
         let sid = "uuid:" + UUID().uuidString.lowercased()
         let sub = Subscription(sid: sid, service: service, callbacks: urls, timeout: timeout, seq: 0,
                                expiresAt: Date().addingTimeInterval(TimeInterval(timeout)), errors: 0)

@@ -2,7 +2,9 @@ import Foundation
 
 final class Log {
     static let shared = Log()
-    private let lock = NSLock()
+    /// All log lines go through this serial queue: logging never blocks the main thread, a
+    /// request handler or the mpv event thread on stdout/file I/O.
+    private let queue = DispatchQueue(label: "MacastNext.log", qos: .utility)
     private let fmt: DateFormatter
     private var fh: FileHandle?
     let logPath: String
@@ -23,11 +25,14 @@ final class Log {
     func error(_ s: String) { write("ERR ", s) }
 
     private func write(_ level: String, _ s: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        let line = "[\(fmt.string(from: Date()))] \(level) \(s)\n"
-        guard let d = line.data(using: .utf8) else { return }
-        try? FileHandle.standardOutput.write(contentsOf: d)
-        try? fh?.write(contentsOf: d)
+        queue.async { [self] in
+            let line = "[\(fmt.string(from: Date()))] \(level) \(s)\n"
+            guard let d = line.data(using: .utf8) else { return }
+            try? FileHandle.standardOutput.write(contentsOf: d)
+            try? fh?.write(contentsOf: d)
+        }
     }
+
+    /// Wait until every queued line is on disk (call on exit paths).
+    func flush() { queue.sync {} }
 }

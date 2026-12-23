@@ -16,6 +16,10 @@ final class PhotoCache {
     /// uri → cached local file (so re-casting the same photo URL shows the cached copy at once)
     private var localByURI: [String: URL] = [:]
     private let queue = DispatchQueue(label: "MacastNext.photoCache")
+    /// In-memory cache of the cached-file list: `files()` is called from the main thread
+    /// (every cast / slideshow step) — a directory scan there would block the UI.
+    private let filesLock = NSLock()
+    private var filesCache: [URL]?
     private static let imageExts: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff"]
 
     private init() {
@@ -36,11 +40,23 @@ final class PhotoCache {
 
     /// Cached photos sorted by name (chronological order, newest last).
     func files() -> [URL] {
+        filesLock.lock(); defer { filesLock.unlock() }
+        if let c = filesCache { return c }
+        let list = PhotoCache.scanFiles(dir)
+        filesCache = list
+        return list
+    }
+
+    private static func scanFiles(_ dir: URL) -> [URL] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
         return names
             .filter { n in n.split(separator: ".").last.map { PhotoCache.imageExts.contains(String($0).lowercased()) } ?? false }
             .sorted()
             .map { dir.appendingPathComponent($0) }
+    }
+
+    private func invalidateFilesCache() {
+        filesLock.lock(); filesCache = nil; filesLock.unlock()
     }
 
     /// Download the image behind `uri` (called for every cast SetAVTransportURI).
@@ -66,6 +82,11 @@ final class PhotoCache {
             URLSession.shared.dataTask(with: req) { data, resp, err in
                 guard let data = data, !data.isEmpty else {
                     Log.shared.error("photo cache: download failed \(uri): \(err?.localizedDescription ?? "empty")")
+                    DispatchQueue.main.async { onFailed(uri) }
+                    return
+                }
+                if data.count > 32 * 1024 * 1024 {
+                    Log.shared.error("photo cache: download too large (\(data.count) B) \(uri)")
                     DispatchQueue.main.async { onFailed(uri) }
                     return
                 }
@@ -132,9 +153,10 @@ final class PhotoCache {
     }
 
     private func prune() {
-        let list = files()
+        let list = PhotoCache.scanFiles(dir)
         if list.count > maxFiles {
             for f in list.prefix(list.count - maxFiles) { try? FileManager.default.removeItem(at: f) }
         }
+        invalidateFilesCache()
     }
 }

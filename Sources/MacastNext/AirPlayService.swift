@@ -180,7 +180,7 @@ final class AirPlayService {
     /// UxPlay occasionally exits by itself (status 0 after a client session) — bring it back
     /// while AirPlay is enabled, like the mpv engine auto-restart. Give up after 5 exits/min.
     private func scheduleRestartIfDesired() {
-        guard let name = desiredName, proc == nil else { return }
+        guard desiredName != nil, proc == nil else { return }
         let now = Date()
         recentExits = recentExits.filter { now.timeIntervalSince($0) < 60 } + [now]
         if recentExits.count > 5 {

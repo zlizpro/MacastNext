@@ -200,12 +200,16 @@ final class MPVOpenGLView: NSOpenGLView {
         let h = max(1, Int32((bounds.height * scale).rounded()))
         var fbo = mpv_opengl_fbo(fbo: 0, w: w, h: h, internal_format: 0)
         var flip: Int32 = 1
-        var params: [mpv_render_param] = [
-            mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_FBO, data: &fbo),
-            mpv_render_param(type: MPV_RENDER_PARAM_FLIP_Y, data: &flip),
-            mpv_render_param(type: MPV_RENDER_PARAM_INVALID, data: nil),
-        ]
-        mpv_render_context_render(rc, &params)
+        withUnsafeMutablePointer(to: &fbo) { fboPtr in
+            withUnsafeMutablePointer(to: &flip) { flipPtr in
+                var params: [mpv_render_param] = [
+                    mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_FBO, data: UnsafeMutableRawPointer(fboPtr)),
+                    mpv_render_param(type: MPV_RENDER_PARAM_FLIP_Y, data: UnsafeMutableRawPointer(flipPtr)),
+                    mpv_render_param(type: MPV_RENDER_PARAM_INVALID, data: nil),
+                ]
+                mpv_render_context_render(rc, &params)
+            }
+        }
         ctx.flushBuffer()
     }
 }

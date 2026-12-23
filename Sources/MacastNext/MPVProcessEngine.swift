@@ -56,7 +56,6 @@ final class MPVProcessEngine: PlaybackEngine {
         if let res = Bundle.main.resourceURL?.appendingPathComponent("mpv.app/Contents/MacOS/mpv").path {
             candidates.append(res)
         }
-        candidates.append("/Applications/Macast.app/Contents/Resources/mpv.app/Contents/MacOS/mpv")
         candidates.append("/opt/homebrew/bin/mpv")
         candidates.append("/usr/local/bin/mpv")
         for c in candidates where FileManager.default.isExecutableFile(atPath: c) { return c }
@@ -191,6 +190,9 @@ final class MPVProcessEngine: PlaybackEngine {
             self?.queue.async { [weak self] in
                 guard let self = self else { return }
                 Log.shared.info("\(self.label) process exited status=\(status)")
+                // A process that was already replaced (IINA relaunch / mpv respawn) must not
+                // tear down the state and socket that belong to the process that replaced it.
+                guard self.proc === proc else { return }
                 self.connectionLostIfNeeded()
                 self.proc = nil
                 self.mpvIsIdle = false
@@ -432,14 +434,29 @@ final class MPVProcessEngine: PlaybackEngine {
         Log.shared.info("mpv send fd=\(fd): \(String(data: data, encoding: .utf8) ?? "")")
         var line = data
         line.append(0x0A)
-        line.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress else { return }
+        // The IPC socket is non-blocking: a short write would leave half a JSON line in the
+        // stream and every command after it would be mis-parsed → finish the write (wait for
+        // POLLOUT on EAGAIN) or treat the connection as dead.
+        let ok = line.withUnsafeBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return false }
             var written = 0
             while written < raw.count {
                 let n = write(fd, base.advanced(by: written), raw.count - written)
-                if n <= 0 { break }
-                written += n
+                if n > 0 { written += n; continue }
+                if n < 0 && errno == EINTR { continue }
+                if n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
+                    var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                    let r = poll(&pfd, 1, 5000)
+                    if r > 0 { continue }
+                    if r < 0 && errno == EINTR { continue }
+                }
+                return false
             }
+            return true
+        }
+        if !ok {
+            Log.shared.error("\(label) IPC write failed (fd=\(fd)) → dropping connection")
+            connectionLostIfNeeded()
         }
     }
 

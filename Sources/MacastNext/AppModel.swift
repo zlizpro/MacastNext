@@ -377,7 +377,8 @@ final class AppModel: ObservableObject {
         // STOPPED / NO_MEDIA_PRESENT → no active playback: clear `nowPlaying` so the menu-bar
         // "now playing" card disappears by itself (e.g. user closed the mpv player window).
         let stopped = np == nil || np?.transport == .stopped || np?.transport == .noMediaPresent
-        nowPlaying = stopped ? nil : np
+        let next: NowPlaying? = stopped ? nil : np
+        if nowPlaying != next { nowPlaying = next }
         if stopped && photoMode {
             photoMode = false
             stopPhotoTimer()
@@ -446,25 +447,16 @@ final class AppModel: ObservableObject {
     private func softReloadEngine() {
         guard isRunning, let core = core else { return }
         let old = engine
+        let newEngine = makeEngine()
+        wireEngine(newEngine, core: core)
+        engine = newEngine
+        attachPhotoCallbacks(newEngine)
+        syncPhotoHUD()
         old?.onEvent = nil
         old?.shutdown()
-        engine = nil
         Task {
-            let snap = await core.playbackSnapshot()
-            let resuming = !snap.url.isEmpty && (snap.transport == .playing || snap.transport == .pausedPlayback)
-            let newEngine = makeEngine()
-            wireEngine(newEngine, core: core)
-            engine = newEngine
-            attachPhotoCallbacks(newEngine)
-            syncPhotoHUD()
-            await core.engineReloaded(resuming: resuming)
-            await core.attach(engine: newEngine, defaultVolume: snap.volume)
-            newEngine.start()
-            if resuming {
-                Log.shared.info("engine reload: resume \(snap.url.prefix(80)) at \(String(format: "%.1f", snap.position))s state=\(snap.transport.rawValue)")
-                newEngine.load(url: snap.url, start: String(format: "%.1f", snap.position), title: snap.title)
-                if snap.transport == .pausedPlayback { newEngine.pause() }
-            }
+            // One actor step: snapshot + attach + resume-load (see DLNACore.swapEngine).
+            await core.swapEngine(newEngine)
         }
     }
 
@@ -619,7 +611,9 @@ final class AppModel: ObservableObject {
 
         // dev/test hook: MACASTSWIFT_DEBUG=openmessages → show the messages window shortly after launch
         if ProcessInfo.processInfo.environment["MACASTSWIFT_DEBUG"] == "openmessages" {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MessageWindowController.shared.show() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                Task { @MainActor in MessageWindowController.shared.show() }
+            }
         }
 
         // dev/test hook: MACASTSWIFT_DEBUG=sendfiles:<device alias>:<path> → send a file after discovery
@@ -758,6 +752,7 @@ final class AppModel: ObservableObject {
         engine?.shutdownSync()
         http?.stop()
         Log.shared.info("MacastNext stopSync done")
+        Log.shared.flush()   // async log writer: make sure the last lines are on disk before exit
     }
 
     // MARK: - Google Cast (external Go cast-receiver)
