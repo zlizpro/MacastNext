@@ -3,16 +3,14 @@ import AppKit
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var installer = PluginInstaller.shared
     @State private var nameDraft = ""
-    @State private var liveDraft = ""
-    @State private var liveLoaded = false
     @State private var mpvPathDraft = ""
 
     var body: some View {
         TabView {
             generalTab.tabItem { Label(L.t("通用", "General"), systemImage: "gearshape") }
             playbackTab.tabItem { Label(L.t("播放", "Playback"), systemImage: "play.rectangle") }
-            liveTab.tabItem { Label(L.t("直播", "Live"), systemImage: "antenna.radiowaves.left.and.right") }
             protocolTab.tabItem { Label(L.t("协议", "Protocols"), systemImage: "dot.radiowaves.left.and.right") }
             aboutTab.tabItem { Label(L.t("关于", "About"), systemImage: "info.circle") }
         }
@@ -272,40 +270,6 @@ struct SettingsView: View {
         .padding(16)
     }
 
-    // MARK: - 直播
-
-    private var liveTab: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(L.t("直播列表（M3U8）", "Live channels (M3U8)")).font(.headline)
-                Spacer()
-                Text(L.t("\(model.liveChannels.count) 个频道", "\(model.liveChannels.count) channels")).font(.caption).foregroundStyle(.secondary)
-                Button(L.t("重新加载", "Reload")) {
-                    liveDraft = (try? String(contentsOf: LivePlaylist.fileURL, encoding: .utf8)) ?? ""
-                    model.reloadLive()
-                }
-                Button(L.t("保存", "Save")) {
-                    model.saveLivePlaylist(liveDraft)
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            TextEditor(text: $liveDraft)
-                .font(.system(.caption, design: .monospaced))
-                .frame(minHeight: 220)
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.primary.opacity(0.12)))
-            Text(LivePlaylist.fileURL.path)
-                .font(.caption2).foregroundStyle(.secondary)
-                .textSelection(.enabled)
-        }
-        .padding(16)
-        .onAppear {
-            if !liveLoaded {
-                liveDraft = (try? String(contentsOf: LivePlaylist.fileURL, encoding: .utf8)) ?? ""
-                liveLoaded = true
-            }
-        }
-    }
-
     // MARK: - 协议
 
     private var protocolTab: some View {
@@ -347,6 +311,67 @@ struct SettingsView: View {
                 Spacer()
                 Toggle("", isOn: Binding(get: { model.settings.nvaEnabled }, set: { model.setNVA($0) }))
                     .labelsHidden()
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L.t("果多 TV（GuoDuo）", "GuoDuo TV"))
+                        Text(L.t("果多手机版发现幕投、把短剧投过来接着播；手机当遥控器（lvguo-core 插件，约 4 MB）",
+                                 "The 果多 phone app discovers 幕投 and hands short dramas over; phone as remote (lvguo-core plugin, ~4 MB)"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(
+                        get: { model.settings.guoduoEnabled },
+                        set: { on in
+                            if on && !PluginStore.shared.isInstalled(.lvguoCore) {
+                                startInstall(.lvguoCore)
+                            } else {
+                                model.setGuoduo(on)
+                            }
+                        }))
+                        .labelsHidden()
+                }
+                pluginRow(.lvguoCore, sizeText: L.t("约 4 MB", "~4 MB"))
+                if model.settings.guoduoEnabled {
+                    HStack {
+                        Text(L.t("果多账号", "GuoDuo account"))
+                        Spacer()
+                        if model.guoduoAccountName.isEmpty {
+                            Button(L.t("扫码登录…", "Sign in…")) { GuoDuoLoginController.shared.show() }
+                                .controlSize(.small)
+                        } else {
+                            Text(model.guoduoAccountName).foregroundStyle(.secondary)
+                            Button(L.t("退出登录", "Sign out")) { Task { await model.guoduoLogout() } }
+                        }
+                    }
+                }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L.t("电视直播（Live TV）", "Live TV"))
+                        Text(L.t("自动发现并验证公开 IPTV 源，按分组选台（live 插件，约 0.3 MB）",
+                                 "Auto-discovers and verifies public IPTV sources, grouped channel picker (live plugin, ~0.3 MB)"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(
+                        get: { model.settings.liveEnabled },
+                        set: { on in
+                            if on && !PluginStore.shared.isInstalled(.live) {
+                                startInstall(.live)
+                            } else {
+                                model.setLive(on)
+                            }
+                        }))
+                        .labelsHidden()
+                }
+                pluginRow(.live, sizeText: L.t("约 0.3 MB", "~0.3 MB"),
+                          openLabel: L.t("直播管理", "Manage"),
+                          openAction: { LiveWindowController.shared.show() })
             }
             Divider()
             VStack(alignment: .leading, spacing: 4) {
@@ -405,6 +430,66 @@ struct SettingsView: View {
             Spacer()
         }
         .padding(16)
+    }
+
+    // MARK: - 插件行
+
+    @ViewBuilder
+    private func pluginRow(_ kind: PluginKind, sizeText: String,
+                           openLabel: String? = nil, openAction: (() -> Void)? = nil) -> some View {
+        if let v = installer.installed[kind] {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                Text(L.t("已安装 v\(v)", "Installed v\(v)"))
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if let openLabel, let openAction {
+                    Button(openLabel) { openAction() }.controlSize(.small)
+                }
+                Button(L.t("移除", "Remove")) { installer.uninstall(kind) }
+                    .controlSize(.small)
+            }
+        } else {
+            switch installer.state(kind) {
+            case .downloading(let p):
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(p >= 0 ? L.t("下载中 \(Int(p * 100))%", "Downloading \(Int(p * 100))%")
+                                : L.t("下载中…", "Downloading…"))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }
+            case .installing:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(L.t("正在安装…", "Installing…")).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }
+            case .failed(let msg):
+                HStack(spacing: 6) {
+                    Text(L.t("安装失败：\(msg)", "Install failed: \(msg)"))
+                        .font(.caption).foregroundStyle(.red).lineLimit(2)
+                    Spacer()
+                    Button(L.t("重试", "Retry")) { startInstall(kind) }.controlSize(.small)
+                }
+            default:
+                HStack(spacing: 6) {
+                    Image(systemName: "puzzlepiece.extension").foregroundStyle(.secondary)
+                    Text(L.t("插件（\(sizeText)）", "Plugin (\(sizeText))"))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L.t("下载并启用", "Download & Enable")) { startInstall(kind) }
+                        .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func startInstall(_ kind: PluginKind) {
+        installer.clearFailure(kind)
+        Task { @MainActor in
+            await installer.install(kind)
+        }
     }
 
     // MARK: - 关于

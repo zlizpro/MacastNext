@@ -330,9 +330,19 @@ actor DLNACore {
         var position: Double
         var duration: Double
         var volume: Int
+        var mute: Bool
         var transport: TransportState
         var speed: Double
         var subVisible: Bool
+    }
+
+    /// URI currently loaded in the player (used by the GuoDuo protocol to tell whether the
+    /// playing item is still the one it handed over).
+    func playbackURI() -> String { state.currentURI }
+
+    /// Attach an external subtitle file (e.g. GuoDuo danmaku rendered as ASS) to the current playback.
+    func setDanmakuSubtitle(_ path: String) {
+        engine?.setSubtitleFile(path)
     }
 
     private var subVisible = true
@@ -347,8 +357,8 @@ actor DLNACore {
 
     func nvaStatus() -> NVAStatus {
         NVAStatus(position: state.positionSeconds, duration: state.durationSeconds, volume: state.volume,
-                  transport: state.transportState, speed: Double(state.transportPlaySpeed) ?? 1,
-                  subVisible: subVisible)
+                  mute: state.mute, transport: state.transportState,
+                  speed: Double(state.transportPlaySpeed) ?? 1, subVisible: subVisible)
     }
 
     /// NVA play: like playFromUI but with a start offset, speed and subtitle visibility.

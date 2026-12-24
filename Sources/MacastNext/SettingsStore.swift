@@ -39,6 +39,9 @@ struct AppSettings: Codable, Sendable {
     var nvaEnabled: Bool = false                // M5: NVA 哔哩必连 (Bilibili TV) protocol
     var airplayEnabled: Bool = false            // AirPlay via external UxPlay sidecar
     var localSendEnabled: Bool = false          // LocalSend-compatible file receiving (port 53317)
+    var guoduoEnabled: Bool = false             // GuoDuo TV protocol (果多手机版「投到电视」/遥控)
+    var liveEnabled: Bool = false               // Live TV plugin (频道下拉 + 管理窗口)
+    var liveAutoUpdate: Bool = true             // live plugin: auto-refresh/verify channels every 24h
     // --- 2026-12-20 Macast 对齐 ---
     var autoCheckUpdate: Bool = true            // check GitHub releases at launch
     var forceDedicatedGPU: Bool = false         // mpv --macos-force-dedicated-gpu (dual-GPU Macs)
@@ -48,7 +51,7 @@ struct AppSettings: Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case friendlyName, uuid, port, defaultVolume, ontop, hwdecEnabled, player, webAutoCopy
-        case startAtLogin, autoStartCast, menuBarIconStyle, language, appearance, playerWindowSize, playerWindowPosition, mpvPath, castEnabled, nvaEnabled, airplayEnabled, localSendEnabled
+        case startAtLogin, autoStartCast, menuBarIconStyle, language, appearance, playerWindowSize, playerWindowPosition, mpvPath, castEnabled, nvaEnabled, airplayEnabled, localSendEnabled, guoduoEnabled, liveEnabled, liveAutoUpdate
         case autoCheckUpdate, forceDedicatedGPU, blockedInterfaces, additionalInterfaces, photoInterval
     }
 
@@ -78,6 +81,9 @@ struct AppSettings: Codable, Sendable {
         nvaEnabled = try c.decodeIfPresent(Bool.self, forKey: .nvaEnabled) ?? false
         airplayEnabled = try c.decodeIfPresent(Bool.self, forKey: .airplayEnabled) ?? false
         localSendEnabled = try c.decodeIfPresent(Bool.self, forKey: .localSendEnabled) ?? false
+        guoduoEnabled = try c.decodeIfPresent(Bool.self, forKey: .guoduoEnabled) ?? false
+        liveEnabled = try c.decodeIfPresent(Bool.self, forKey: .liveEnabled) ?? false
+        liveAutoUpdate = try c.decodeIfPresent(Bool.self, forKey: .liveAutoUpdate) ?? true
         autoCheckUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdate) ?? true
         forceDedicatedGPU = try c.decodeIfPresent(Bool.self, forKey: .forceDedicatedGPU) ?? false
         blockedInterfaces = try c.decodeIfPresent([String].self, forKey: .blockedInterfaces) ?? []

@@ -156,6 +156,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>幕投 / Macast Next uses the local network to be discovered by phones and to receive DLNA / Cast / AirPlay casting (SSDP).</string>
+    <key>NSBonjourServices</key><array><string>_guoduo._tcp</string></array>
     <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>
 </plist>

@@ -3,6 +3,8 @@ import AppKit
 
 struct MenuBarView: View {
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var installer = PluginInstaller.shared
+    @ObservedObject private var live = LiveService.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -78,21 +80,10 @@ struct MenuBarView: View {
                         .pickerStyle(.menu)
                         .frame(width: 170)
                     }
-                    if model.liveChannels.isEmpty {
-                        Text(L.t("直播列表为空：设置 → 直播 里添加频道", "Live list is empty: add channels in Settings → Live"))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        settingRow(L.t("直播频道", "Live channel")) {
-                            Picker("", selection: liveSelection) {
-                                Text(L.t("选择频道…", "Pick a channel…")).tag(String?.none)
-                                ForEach(model.liveChannels, id: \.id) { ch in
-                                    Text(ch.title).tag(Optional(ch.url))
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .frame(width: 170)
+                    if installer.installed[.live] != nil && model.settings.liveEnabled {
+                        settingRow(L.t("电视直播", "Live TV")) {
+                            liveChannelMenu
+                                .frame(width: 170)
                         }
                     }
                     settingRow(L.t("消息 / 发文件", "Messages / Files")) {
@@ -222,18 +213,33 @@ struct MenuBarView: View {
     /// again, so re-picking the same channel still changes the value and fires the setter —
     /// the old binding kept returning the last URL, and re-picking that same entry did nothing
     /// (window never popped back up).
-    private var liveSelection: Binding<String?> {
-        Binding(
-            get: {
-                switch model.nowPlaying?.transport {
-                case .playing, .pausedPlayback: return model.nowPlaying?.url
-                default: return nil
+    /// 菜单栏「电视直播」下拉：按分组（央视 / 卫视 / 地方 / 港澳台）二级菜单选台；
+    /// 底部有「更新直播源」「直播管理…」。仅 live 插件已安装且启用时显示。
+    private var liveChannelMenu: some View {
+        let groups = live.groupList
+        let byGroup = Dictionary(grouping: live.channels, by: { $0.group })
+        let title = model.nowPlaying?.title ?? L.t("选择频道", "Pick channel")
+        return Menu {
+            if groups.isEmpty {
+                Button(live.updating ? L.t("正在更新直播源…", "Updating sources…")
+                                     : L.t("还没有频道，点「更新直播源」", "No channels — Update sources")) {}
+                    .disabled(true)
+            } else {
+                ForEach(groups, id: \.self) { g in
+                    Menu("\(g) (\(byGroup[g]?.count ?? 0))") {
+                        ForEach(byGroup[g] ?? []) { ch in
+                            Button(ch.name) { model.playLive(ch) }
+                        }
+                    }
                 }
-            },
-            set: { url in
-                guard let url = url, let ch = model.liveChannels.first(where: { $0.url == url }) else { return }
-                model.playLive(ch)
+                Divider()
             }
-        )
+            Button(L.t("更新直播源", "Update sources")) { live.runUpdate() }
+                .disabled(live.updating)
+            Button(L.t("直播管理…", "Manage Live TV…")) { LiveWindowController.shared.show() }
+        } label: {
+            Text(title).lineLimit(1)
+        }
+        .menuStyle(.borderlessButton)
     }
 }

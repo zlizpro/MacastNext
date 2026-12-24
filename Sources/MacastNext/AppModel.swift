@@ -17,7 +17,8 @@ final class AppModel: ObservableObject {
     private var lastPlayedTitle = ""
     @Published var settings: AppSettings
     @Published var playerKind: PlayerKind
-    @Published var liveChannels: [LiveChannel] = []
+    /// GuoDuo (果多) account nickname when signed in via QR; empty when logged out.
+    @Published var guoduoAccountName = ""
     @Published var castPort: UInt16 = 0
     @Published var airplayRunning = false
     @Published var localSendRunning = false
@@ -61,6 +62,7 @@ final class AppModel: ObservableObject {
     private let airPlayService = AirPlayService()
     private var localSend: LocalSendService?
     private var nva: NVAManager?
+    private var guoduoSvc: GuoDuoService?
     private var didStart = false
 
     private init() {
@@ -81,8 +83,6 @@ final class AppModel: ObservableObject {
             settings = store.settings
             friendlyName = store.settings.friendlyName
         }
-        liveChannels = LivePlaylist.loadChannels()
-        Log.shared.info("live channels loaded: \(liveChannels.count)")
         audioList = AudioCache.shared.list
     }
 
@@ -463,6 +463,7 @@ final class AppModel: ObservableObject {
     func startIfNeeded() {
         guard !didStart else { return }
         didStart = true
+        LiveService.shared.autoUpdateIfNeeded()   // live 插件：频道为空/超过 24h 就后台更新一次
         if !store.settings.autoStartCast {
             Log.shared.info("launch: autoStartCast=false → started idle (menu bar only); click 开始投屏 to receive")
             return
@@ -485,6 +486,9 @@ final class AppModel: ObservableObject {
         let router = Router(core: core, gena: gena, friendlyName: s.friendlyName, uuid: s.uuid, serverHeader: serverHeader)
         router.nvaEnabled = s.nvaEnabled
         router.nva = s.nvaEnabled ? nvaManager : nil
+        let guoduoSvc: GuoDuoService? = s.guoduoEnabled
+            ? GuoDuoService(tvID: s.uuid, tvName: s.friendlyName, dlna: core) : nil
+        router.guoduo = guoduoSvc
         router.onCastForward = { [weak core] action, url, title in
             guard let core = core else { return }
             switch action {
@@ -599,6 +603,12 @@ final class AppModel: ObservableObject {
         self.core = core
         self.gena = gena
         self.nva = s.nvaEnabled ? nvaManager : nil
+        self.guoduoSvc = guoduoSvc
+        if let g = guoduoSvc {
+            let port = http.port
+            Task { await g.start(httpPort: port) }
+            refreshGuoduoAccount()
+        }
         isRunning = true
 
         let ips = getIPv4Interfaces().map { $0.ip }
@@ -662,8 +672,9 @@ final class AppModel: ObservableObject {
             for cmd in dbg.split(separator: ",").map(String.init) {
                 if cmd.hasPrefix("playlive") {
                     let idx = Int(cmd.dropFirst("playlive".count)) ?? 0
-                    if idx >= 0 && idx < liveChannels.count {
-                        let ch = liveChannels[idx]
+                    let chs = LiveService.shared.channels
+                    if idx >= 0 && idx < chs.count {
+                        let ch = chs[idx]
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.playLive(ch) }
                     }
                 } else if cmd.hasPrefix("softreload") {
@@ -711,6 +722,8 @@ final class AppModel: ObservableObject {
         stopLocalSend()
         nva?.stop()
         nva = nil
+        if let g = guoduoSvc { Task { await g.stop() } }
+        guoduoSvc = nil
         engine?.onEvent = nil
         engine?.shutdown()
         http?.stop()
@@ -1297,23 +1310,42 @@ final class AppModel: ObservableObject {
         Log.shared.info("update check: \(msg)")
     }
 
-    // MARK: - live playlist
+    // MARK: - Live TV (live plugin)
 
-    func reloadLive() {
-        liveChannels = LivePlaylist.loadChannels()
-        Log.shared.info("live channels loaded: \(liveChannels.count)")
+    /// 电视直播（live 插件）。开启后菜单栏面板才显示「电视直播」分组选台与直播管理入口。
+    func setLive(_ on: Bool) {
+        guard on != store.settings.liveEnabled else { return }
+        store.update { $0.liveEnabled = on }
+        settings = store.settings
+        Log.shared.info("Live TV → \(on)")
+        if on {
+            let live = LiveService.shared
+            live.loadChannels()
+            if live.channels.isEmpty && live.cliAvailable && !live.updating {
+                live.runUpdate()
+            }
+        }
     }
 
-    func saveLivePlaylist(_ text: String) {
-        try? text.write(to: LivePlaylist.fileURL, atomically: true, encoding: .utf8)
-        reloadLive()
+    func setLiveAutoUpdate(_ on: Bool) {
+        guard on != store.settings.liveAutoUpdate else { return }
+        store.update { $0.liveAutoUpdate = on }
+        settings = store.settings
+        Log.shared.info("live auto update → \(on)")
     }
 
-    func playLive(_ ch: LiveChannel) {
+    func playLive(_ ch: LiveChannel, sourceIndex: Int = 0) {
         guard let core = core else { return }
-        liveRetryTried.remove(ch.url)      // a fresh pick may retry once again if the stream hiccups
-        Log.shared.info("live channel play: \(ch.title) \(ch.url)")
-        Task { await core.playFromUI(url: ch.url, title: ch.title) }
+        let url: String?
+        if sourceIndex >= 0 && sourceIndex < ch.sources.count {
+            url = ch.sources[sourceIndex].url
+        } else {
+            url = ch.bestURL
+        }
+        guard let url, !url.isEmpty else { return }
+        liveRetryTried.remove(url)      // a fresh pick may retry once again if the stream hiccups
+        Log.shared.info("live channel play: \(ch.name) \(url)")
+        Task { await core.playFromUI(url: url, title: ch.name) }
     }
 
     /// Live streams are flaky: when the engine reports an error for the live channel that is
@@ -1321,20 +1353,56 @@ final class AppModel: ObservableObject {
     private var liveRetryTried: Set<String> = []
     private var liveRetrying = false
     func retryLiveIfNeeded() {
-        // `nowPlaying` is nil once the error flipped the transport to STOPPED → fall back to the
-        // last item reported by the core.
         let curURL = nowPlaying?.url ?? lastPlayedURL
         guard !liveRetrying, let core = core,
-              let ch = liveChannels.first(where: { $0.url == curURL }),
-              !liveRetryTried.contains(ch.url) else { return }
-        liveRetryTried.insert(ch.url)
+              let ch = LiveService.shared.channels.first(where: { $0.allURLs.contains(curURL) }),
+              let url = ch.bestURL ?? ch.sources.first?.url,
+              !liveRetryTried.contains(url) else { return }
+        liveRetryTried.insert(url)
         liveRetrying = true
-        Log.shared.info("live stream error → retry once: \(ch.title)")
+        Log.shared.info("live stream error → retry once: \(ch.name)")
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             liveRetrying = false
-            await core.playFromUI(url: ch.url, title: ch.title)
+            await core.playFromUI(url: url, title: ch.name)
         }
+    }
+
+    // MARK: - GuoDuo TV protocol (果多)
+
+    func setGuoduo(_ on: Bool) {
+        guard on != store.settings.guoduoEnabled else { return }
+        store.update { $0.guoduoEnabled = on }
+        settings = store.settings
+        Log.shared.info("GuoDuo protocol → \(on)")
+        if isRunning { stop(); start() }
+        if !on { guoduoAccountName = "" }
+    }
+
+    func refreshGuoduoAccount() {
+        Task { [weak self] in
+            guard let self, let svc = self.guoduoSvc else { await MainActor.run { self?.guoduoAccountName = "" }; return }
+            let info = await svc.accountInfo()
+            await MainActor.run {
+                self.guoduoAccountName = info.loggedIn ? (info.name.isEmpty ? L.t("已登录", "Signed in") : info.name) : ""
+            }
+        }
+    }
+
+    func guoduoLoginQRStart() async -> GuoDuoService.LoginQR? {
+        await guoduoSvc?.loginQRStart()
+    }
+
+    func guoduoLoginQRPoll(token: String) async -> (state: String, accountId: String) {
+        if let svc = guoduoSvc {
+            return await svc.loginQRPoll(token: token)
+        }
+        return ("canceled", "")
+    }
+
+    func guoduoLogout() async {
+        await guoduoSvc?.logoutAccount()
+        await MainActor.run { self.guoduoAccountName = "" }
     }
 
     // MARK: - playback controls (from menu bar)

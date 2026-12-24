@@ -11,6 +11,8 @@ final class Router {
     let serverHeader: String
     /// Cast receiver forwarder callback: (action ["load"|"stop"], url, title).
     var onCastForward: (@Sendable (String, String, String) -> Void)?
+    /// GuoDuo TV protocol (果多) receiver; nil when disabled.
+    var guoduo: GuoDuoService?
     /// NVA (哔哩必连) connection manager; nil when NVA is off.
     var nva: NVAManager?
     var nvaEnabled = false
@@ -52,6 +54,10 @@ final class Router {
     }
 
     private func route(_ req: HTTPRequest) -> HTTPResponse {
+        // GuoDuo TV phone-remote API (果多): only when the protocol is enabled.
+        if let gd = guoduo, GuoDuoService.claims(req.path) {
+            return waitSync { await gd.handle(req) }
+        }
         // NVA long-connection setup: SETUP (new), RESTORE / STARTRESTORE (re-attach after reconnect)
         if req.method == "SETUP" || req.method == "RESTORE" || req.method == "STARTRESTORE" {
             guard nvaEnabled, let manager = nva else {
