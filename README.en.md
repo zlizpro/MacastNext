@@ -9,12 +9,11 @@ A native Swift macOS menu-bar **DLNA / Google Cast receiver**: cast videos, musi
 - **DLNA / UPnP receiver**: AVTransport / RenderingControl / ConnectionManager (SOAP control + GENA events + SSDP discovery). Video and photo casting from phone apps can discover and cast directly to `Macast Next(your Mac)`
 - **Google Cast**: optional (bundled cast-receiver)
 - **Bilibili NVA**: optional; receives casts from the Bilibili TV app, with danmaku, quality switching and auto-play-next
-- **AirPlay**: screen mirroring and audio from iPhone / iPad / Mac — on macOS 12+ you can use the system's built-in "AirPlay Receiver"; an **optional UxPlay component** is also available (one-click install in Settings → Protocols, downloaded separately and not bundled into the app)
 - **Messaging & file sharing**: two-way — a text message from a phone's LocalSend or another Macast Next pops up a "Macast Next · Messages" window; the bottom bar can **send back** to the other side: pick a LAN LocalSend device in "Send to", type a message, or use **"Send Files…"** to send multiple files (with progress; works between two Macast Next apps or with a phone); the web upload page also has a "Send a message to the computer" box
 - **File transfer**: phone → computer. **LocalSend-compatible receiver** (port 53317; the LocalSend app on your phone discovers "Macast Next" directly) + **web upload** (open `http://<computer-ip>:<port>/files` in the phone browser, no app needed). Files are saved to `~/Downloads/幕投/` (toggle "File Transfer (LocalSend)" in Settings → Protocols or in the menu-bar panel)
 - **Players**: embedded MPV (libmpv) · external mpv · IINA · system browser · live channel list
 - **Photos**: native image view (EXIF auto-rotation, HEIC support, instant switching); viewed photos are cached, with Previous / Next / auto slideshow
-- **Audio**: DLNA music and AirPlay audio share one "audio window" — artwork, title, artist / album, progress; played tracks are cached, with Previous / Next; artwork is read from embedded images / metadata
+- **Audio**: DLNA music uses the "audio window" — artwork, title, artist / album, progress; played tracks are cached, with Previous / Next; artwork is read from embedded images / metadata
 - **Adaptive windows**: photo and video windows scale to the content size and follow the "Window Size" / "Window Position" settings
 - **Live channels**: editable M3U8 channel list; pick a channel right from the menu-bar panel
 - **URL request headers**: supports `url##|Referer=http%3A%2F%2F…&User-Agent=…` (Bolan-IINA syntax)
@@ -25,7 +24,7 @@ A native Swift macOS menu-bar **DLNA / Google Cast receiver**: cast videos, musi
 Download from [Releases](https://github.com/zlizpro/MacastNext/releases/latest):
 
 - **Apple Silicon**: `MacastNext-<version>-macOS-arm64.zip` / `.dmg` — requires macOS 14 or later
-- **Intel (x86_64)**: `MacastNext-<version>-macOS-x86_64.zip` / `.dmg` — requires macOS 15 or later; DLNA / embedded and external mpv / NVA / LocalSend files+messages / live channels are available; no Google Cast receiver, and AirPlay uses the system's built-in "AirPlay Receiver"
+- **Intel (x86_64)**: `MacastNext-<version>-macOS-x86_64.zip` / `.dmg` — requires macOS 15 or later; DLNA / embedded and external mpv / NVA / LocalSend files+messages / live channels are available; no Google Cast receiver
 - Install: unzip the zip or open the dmg, drag **Macast Next.app** (shown as "幕投" on Chinese systems) into Applications, then launch it — look for the icon in the menu bar
 - Signing: builds are ad-hoc signed (not notarized by Apple). If macOS says the developer cannot be verified on first launch, **right-click → Open**, or run:
   ```bash
@@ -60,4 +59,4 @@ See [CHANGELOG.md](CHANGELOG.md) (Chinese) and [Releases](https://github.com/zli
 
 [GPLv3](LICENSE).
 
-Macast Next (幕投) is a Swift rewrite of [Macast](https://github.com/xfangfang/Macast) (xfangfang, GPLv3); playback is powered by [mpv](https://mpv.io/); Google Cast receiving uses Macast's `cast-receiver`; AirPlay receiving uses [UxPlay](https://github.com/FDH2/UxPlay) (GPLv3) + [GStreamer](https://gstreamer.freedesktop.org/) (LGPL); the DLNA / UPnP description files are written clean-room from the specifications.
+Macast Next (幕投) is a Swift rewrite of [Macast](https://github.com/xfangfang/Macast) (xfangfang, GPLv3); playback is powered by [mpv](https://mpv.io/); Google Cast receiving uses Macast's `cast-receiver`; the DLNA / UPnP description files are written clean-room from the specifications.

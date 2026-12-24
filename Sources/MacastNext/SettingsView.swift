@@ -376,37 +376,6 @@ struct SettingsView: View {
             Divider()
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    Text("AirPlay")
-                    Spacer()
-                    if !AirPlayService.uxplaySupported {
-                        Text(L.t("Intel 版不支持 UxPlay（用系统「隔空播放接收器」）", "Not on Intel (use the system AirPlay Receiver)"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else if model.uxplayAvailable {
-                        if model.airplayRunning {
-                            Text(L.t("运行中", "Running")).font(.caption).foregroundStyle(.green)
-                        }
-                        Toggle("", isOn: Binding(get: { model.settings.airplayEnabled }, set: { model.setAirPlay($0) }))
-                            .labelsHidden()
-                    } else if model.uxplayInstalling {
-                        ProgressView().controlSize(.small)
-                        Text(model.uxplayInstallMessage ?? L.t("正在安装…", "Installing…"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        Button(model.uxplayInstallMessage == nil ? L.t("安装可选组件 UxPlay", "Install optional UxPlay")
-                                                                 : L.t("重试安装 UxPlay", "Retry install UxPlay")) { model.installUxPlay() }
-                            .controlSize(.small)
-                    }
-                }
-                Text(L.t("iPhone / iPad / Mac 的屏幕镜像与音频。macOS 12+ 可直接用系统自带的「隔空播放接收器」（系统设置 → 通用 → 隔空播放与连续互通）；UxPlay 是可选组件，装了后可用本应用的设备名与音频元数据窗口。",
-                         "Screen mirroring & audio from iPhone / iPad / Mac. macOS 12+ has a built-in AirPlay Receiver (System Settings → General → AirDrop & Handoff); the optional UxPlay component adds our device name and the audio metadata window."))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if !model.uxplayInstalling, let m = model.uxplayInstallMessage {
-                    Text(m).font(.caption).foregroundStyle(.orange)
-                }
-            }
-            Divider()
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
                     Text(L.t("文件传送（LocalSend）", "File transfer (LocalSend)"))
                     Spacer()
                     if model.localSendRunning {

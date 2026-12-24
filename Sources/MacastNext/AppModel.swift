@@ -20,15 +20,11 @@ final class AppModel: ObservableObject {
     /// GuoDuo (果多) account nickname when signed in via QR; empty when logged out.
     @Published var guoduoAccountName = ""
     @Published var castPort: UInt16 = 0
-    @Published var airplayRunning = false
     @Published var localSendRunning = false
     @Published var localSendPort: UInt16 = 0
     @Published var messages: [ReceivedMessage] = []
     @Published var localSendDevices: [LSDevice] = []
     @Published var fileSendStatus: String?
-    @Published var uxplayAvailable = AirPlayService.isAvailable   // optional UxPlay component installed?
-    @Published var uxplayInstalling = false
-    @Published var uxplayInstallMessage: String?
     @Published var updateStatus: String?
     @Published var updateChecking = false
     // cast-photo local slideshow (see PhotoCache)
@@ -36,7 +32,7 @@ final class AppModel: ObservableObject {
     @Published var photoIndex = 0
     @Published var photoCount = 0
     @Published var photoAuto = false
-    // unified audio mode: DLNA audio items + AirPlay audio (via UxPlay -md/-ca files)
+    // unified audio mode: DLNA audio items (audio window)
     @Published var audioMode = false
     @Published var audioSource = ""       // "dlna" | "airplay"
     @Published var audioTitle = ""
@@ -45,9 +41,6 @@ final class AppModel: ObservableObject {
     @Published var audioCover: NSImage?
     @Published var audioList: [AudioEntry] = []   // cached cast audio (chronological, newest last)
     @Published var audioIndex: Int = -1            // index in audioList of the current track
-    private var airplayWatchTimer: Timer?
-    private var lastAirplayMetaDate: Date?
-    private var lastAirplayCoverDate: Date?
     private var photoTimer: Timer?
     private var pendingPhotoURI = ""
     private var pendingPhotoTitle = ""
@@ -59,7 +52,6 @@ final class AppModel: ObservableObject {
     private var core: DLNACore?
     private var gena: GENAEventPump?
     private let castService = CastService()
-    private let airPlayService = AirPlayService()
     private var localSend: LocalSendService?
     private var nva: NVAManager?
     private var guoduoSvc: GuoDuoService?
@@ -279,69 +271,6 @@ final class AppModel: ObservableObject {
         audioCover = nil
         AudioWindowController.shared.hide()
         Log.shared.info("audio mode → off (was \(was))")
-    }
-
-    // AirPlay audio: UxPlay writes metadata text (-md) and cover art (-ca) files; poll them.
-    private func startAirPlayWatch() {
-        airplayWatchTimer?.invalidate()
-        lastAirplayMetaDate = nil
-        lastAirplayCoverDate = nil
-        airplayWatchTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.pollAirPlayAudio() }
-        }
-    }
-
-    private func stopAirPlayWatch() {
-        airplayWatchTimer?.invalidate()
-        airplayWatchTimer = nil
-        lastAirplayMetaDate = nil
-        lastAirplayCoverDate = nil
-        if audioSource == "airplay" { endAudio() }
-    }
-
-    private func pollAirPlayAudio() {
-        let fm = FileManager.default
-        // metadata text
-        if let a = try? fm.attributesOfItem(atPath: AirPlayService.metaPath),
-           let mdate = a[.modificationDate] as? Date, mdate != lastAirplayMetaDate {
-            lastAirplayMetaDate = mdate
-            var text = String(decoding: (try? Data(contentsOf: URL(fileURLWithPath: AirPlayService.metaPath))) ?? Data(), as: UTF8.self)
-            if let z = text.firstIndex(of: "\0") { text = String(text[..<z]) }
-            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if text.isEmpty || text.hasPrefix("no data") {
-                if audioSource == "airplay" { endAudio() }
-            } else {
-                var f: [String: String] = [:]
-                for line in text.split(separator: "\n") {
-                    if let r = line.firstIndex(of: ":") {
-                        let k = line[..<r].trimmingCharacters(in: .whitespaces).lowercased()
-                        let v = line[line.index(after: r)...].trimmingCharacters(in: .whitespaces)
-                        if f[k] == nil || k == "title" || k == "artist" || k == "album" { f[k] = v }
-                    }
-                }
-                let t = f["title"] ?? f["sort name"] ?? ""
-                let art = f["artist"] ?? f["album artist"] ?? ""
-                let alb = f["album"] ?? ""
-                if !(t.isEmpty && art.isEmpty && alb.isEmpty) {
-                    audioSource = "airplay"
-                    audioTitle = t
-                    audioArtist = art
-                    audioAlbum = alb
-                    if audioSource == "airplay" && !audioMode { audioCover = nil }
-                    setAudioMode(true)
-                    Log.shared.info("AirPlay audio metadata: title=\(t) artist=\(art) album=\(alb)")
-                }
-            }
-        }
-        // cover art image file (ignore UxPlay's 95-byte placeholder png)
-        if let a = try? fm.attributesOfItem(atPath: AirPlayService.coverPath),
-           let cdate = a[.modificationDate] as? Date, cdate != lastAirplayCoverDate {
-            lastAirplayCoverDate = cdate
-            if let raw = try? Data(contentsOf: URL(fileURLWithPath: AirPlayService.coverPath)),
-               raw.count > 200, let img = NSImage(data: raw), audioSource == "airplay" {
-                audioCover = img
-            }
-        }
     }
 
     /// (main) a cast photo was downloaded into the local cache — it is the newest (= current) one.
@@ -616,7 +545,6 @@ final class AppModel: ObservableObject {
         Log.shared.info("MacastNext started http=\(http.port) name=\(s.friendlyName) player=\(s.player)")
 
         if s.castEnabled { startCastIfNeeded() }
-        if s.airplayEnabled { startAirPlayIfNeeded() }
         if s.localSendEnabled { startLocalSendIfNeeded() }
 
         // dev/test hook: MACASTSWIFT_DEBUG=openmessages → show the messages window shortly after launch
@@ -715,9 +643,6 @@ final class AppModel: ObservableObject {
         ssdp?.stop()
         castService.stop()
         castPort = 0
-        airPlayService.stop()
-        airplayRunning = false
-        stopAirPlayWatch()
         endAudio()
         stopLocalSend()
         nva?.stop()
@@ -757,8 +682,6 @@ final class AppModel: ObservableObject {
     func stopSync() {
         ssdp?.stop()
         castService.stop()
-        airPlayService.stop()
-        stopAirPlayWatch()
         endAudio()
         stopLocalSend()
         nva?.stop()
@@ -793,8 +716,8 @@ final class AppModel: ObservableObject {
             if CastService.resolveBinary() == nil {
                 // Intel build ships without the (arm64-only) Go cast-receiver binary
                 Notifier.notify(title: AppIdentity.name,
-                                body: L.t("此版本不包含 Google Cast 接收器（仅 DLNA / AirPlay / NVA / 文件传送可用）",
-                                          "This build has no Google Cast receiver (DLNA / AirPlay / NVA / file transfer only)"))
+                                body: L.t("此版本不包含 Google Cast 接收器（仅 DLNA / NVA / 文件传送可用）",
+                                          "This build has no Google Cast receiver (DLNA / NVA / file transfer only)"))
                 Log.shared.info("Google Cast: cast-receiver binary not bundled in this build")
                 store.update { $0.castEnabled = false }
                 settings = store.settings
@@ -804,51 +727,6 @@ final class AppModel: ObservableObject {
         } else {
             castService.stop()
             castPort = 0
-        }
-    }
-
-    // MARK: - AirPlay (external UxPlay sidecar)
-
-    private func startAirPlayIfNeeded() {
-        uxplayAvailable = AirPlayService.isAvailable
-        guard store.settings.airplayEnabled else { return }
-        if AirPlayService.isAvailable {
-            airPlayService.start(name: settings.friendlyName)
-            airplayRunning = airPlayService.running
-            if airplayRunning { startAirPlayWatch() }
-        } else {
-            airplayRunning = false
-            // optional component missing → turn the switch back off quietly (install it from 设置 → 协议)
-            store.update { $0.airplayEnabled = false }
-            settings = store.settings
-            Log.shared.info("AirPlay: UxPlay optional component not installed — airplayEnabled reset to false")
-        }
-    }
-
-    /// Download + install the optional UxPlay component (设置 → 协议 → 安装 UxPlay).
-    func installUxPlay() {
-        guard AirPlayService.uxplaySupported else {
-            uxplayInstallMessage = L.t("Intel 版不支持 UxPlay 组件，请直接用系统的「隔空播放接收器」",
-                                       "UxPlay is not available on Intel builds — use the system AirPlay Receiver")
-            return
-        }
-        guard !uxplayInstalling else { return }
-        uxplayInstalling = true
-        uxplayInstallMessage = L.t("正在下载 UxPlay…", "Downloading UxPlay…")
-        AirPlayService.install(progress: { [weak self] msg in
-            self?.uxplayInstallMessage = msg
-        }) { [weak self] ok, err in
-            guard let self = self else { return }
-            self.uxplayInstalling = false
-            self.uxplayAvailable = AirPlayService.isAvailable
-            if ok {
-                self.uxplayInstallMessage = nil
-                Log.shared.info("UxPlay optional install: ready (available=\(self.uxplayAvailable))")
-                if self.store.settings.airplayEnabled { self.startAirPlayIfNeeded() }
-            } else {
-                self.uxplayInstallMessage = L.t("安装失败：", "Install failed: ") + (err ?? "?")
-                Log.shared.error("UxPlay optional install failed: \(err ?? "?")")
-            }
         }
     }
 
@@ -1037,19 +915,6 @@ final class AppModel: ObservableObject {
             if isRunning { startLocalSendIfNeeded() }
         } else {
             stopLocalSend()
-        }
-    }
-
-    func setAirPlay(_ on: Bool) {
-        guard on != store.settings.airplayEnabled else { return }
-        store.update { $0.airplayEnabled = on }
-        settings = store.settings
-        if on {
-            startAirPlayIfNeeded()
-        } else {
-            airPlayService.stop()
-            airplayRunning = false
-            stopAirPlayWatch()
         }
     }
 

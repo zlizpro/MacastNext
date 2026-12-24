@@ -1,3 +1,9 @@
+## 未发布 — 移除 AirPlay 插件功能（2026-12-24）
+- 幕投定位 Mac 端投屏接收（DLNA / Cast / NVA / 果多 / 电视直播），取消 AirPlay 可选组件（UxPlay）功能：
+  - 删除 `AirPlayService.swift`、`Scripts/package_uxplay.py` 及 UxPlay patch；移除 `AppSettings.airplayEnabled`、设置→协议 AirPlay 区块、菜单栏协议下拉 4 个 AirPlay 组合（保留 DLNA / +Cast / +NVA 4 档）、WebAdmin 插件列表 AirPlay 条、音频窗口 AirPlay 分支
+  - 如需 AirPlay 镜像/音频请用 macOS 自带的「隔空播放接收器」
+- 新增：果多 TV 协议（lvguo-core 插件）、电视直播 live 插件（eaves-live）、插件下载/管理（与檐雀共用 plugins.json）
+
 # 更新日志
 
 - **0.8.3**：代码审查后的稳定性和安全性修复——对端断开 socket 不再可能让进程被 SIGPIPE 杀掉；网页管理页（`/`、`/api`、`POST /`）改为仅本机可访问（局域网 403）；修 IINA 二次投屏时旧进程回调拆掉新连接；修视频→照片切换时相册窗被 IDLE 事件隐藏；修内嵌/外部引擎与设置的多处跨线程竞争和引擎热切换丢投屏；修 mpv IPC 部分写破坏协议流、LocalSend 会话 / NVA 缓存 / GENA 订阅无上限等增长问题；主线程卡顿优化（音频缓存读取不再阻塞主线程、照片列表缓存、日志异步写）；arm64 打包改用 IINA 的 libmpv 闭包（minos 11.0）并把自带外部 mpv.app 降到 minos 14.0，兑现「arm64 要求 macOS 14+」；编译警告清零

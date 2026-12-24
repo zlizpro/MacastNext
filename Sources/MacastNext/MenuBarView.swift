@@ -52,12 +52,8 @@ struct MenuBarView: View {
                         Picker("", selection: protocolSelection) {
                             Text("DLNA").tag("dlna")
                             Text("DLNA + Cast").tag("dlna+cast")
-                            Text("DLNA + AirPlay").tag("dlna+airplay")
                             Text("DLNA + NVA").tag("dlna+nva")
-                            Text("DLNA + Cast + AirPlay").tag("dlna+cast+airplay")
                             Text("DLNA + Cast + NVA").tag("dlna+cast+nva")
-                            Text("DLNA + AirPlay + NVA").tag("dlna+airplay+nva")
-                            Text("DLNA + Cast + AirPlay + NVA").tag("dlna+cast+airplay+nva")
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
@@ -190,19 +186,17 @@ struct MenuBarView: View {
         }
     }
 
-    /// Protocol picker: DLNA always on, plus any combination of Cast / AirPlay / NVA (哔哩必连).
+    /// Protocol picker: DLNA always on, plus any combination of Cast / NVA (哔哩必连).
     private var protocolSelection: Binding<String> {
         Binding(
             get: {
                 var tags = ["dlna"]
                 if model.settings.castEnabled { tags.append("cast") }
-                if model.settings.airplayEnabled { tags.append("airplay") }
                 if model.settings.nvaEnabled { tags.append("nva") }
                 return tags.joined(separator: "+")
             },
             set: { v in
                 model.setCast(v.contains("cast"))
-                model.setAirPlay(v.contains("airplay"))
                 model.setNVA(v.contains("nva"))
             }
         )

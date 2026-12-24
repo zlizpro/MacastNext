@@ -9,12 +9,11 @@
 - **DLNA / UPnP 接收端**：AVTransport / RenderingControl / ConnectionManager（SOAP 控制 + GENA 事件 + SSDP 发现），手机的视频投屏、图库投屏可直接发现并投送到 `幕投(主机名)`
 - **Google Cast**：可选开启（内置 cast-receiver）
 - **哔哩必连（NVA）**：可选开启，接收哔哩哔哩 TV 端投屏，支持弹幕、换清晰度、自动连播
-- **AirPlay**：iPhone / iPad / Mac 的屏幕镜像与音频投送——macOS 12+ 可直接用系统自带的「隔空播放接收器」；另提供**可选组件 UxPlay**（在 设置 → 协议 里一键安装，独立下载不打包进 app）
 - **消息与文件互传**：双向——手机 LocalSend / 另一台幕投 发文字消息 → 弹出「幕投 · 消息」窗口；窗口底部可**反向发给对方**：「发送到」选局域网 LocalSend 设备 → 输入消息发送，或 **「发送文件…」** 多选文件发过去（进度显示，幕投 ↔ 幕投 / 幕投 ↔ 手机 均可）；网页上传页还有「发消息到电脑」输入框
 - **文件传送**：手机 → 电脑传文件。**LocalSend 兼容接收**（端口 53317，手机 LocalSend / 简传 App 能直接发现「幕投」并发送）+ **网页上传**（手机浏览器打开 `http://电脑IP:端口/files`，不用装 App）；文件保存到 `~/Downloads/幕投/`（设置 → 协议 或 菜单栏面板里的「文件传送（LocalSend）」开关）
 - **播放方式**：内嵌 MPV（libmpv）· 外部 mpv · IINA · 系统浏览器 · 直播列表
 - **照片**：原生图片视图（EXIF 自动转正、支持 HEIC、切图无延迟）；投过的照片自动缓存，可「上一张 / 下一张 / 自动轮播」
-- **音频**：DLNA 音乐与 AirPlay 音频共用「音频窗口」——封面、歌名、歌手 / 专辑、进度；已投过的歌自动缓存，可「上一首 / 下一首」；封面自动从内嵌图/元数据读取
+- **音频**：DLNA 音乐使用「音频窗口」——封面、歌名、歌手 / 专辑、进度；已投过的歌自动缓存，可「上一首 / 下一首」；封面自动从内嵌图/元数据读取
 - **窗口自适应**：照片与视频窗口都按内容尺寸自动缩放，并遵循「窗口大小」「窗口位置」设置
 - **直播**：可编辑的 M3U8 频道表，从菜单栏面板直接选频道播放
 - **URL 请求头**：支持 `url##|Referer=http%3A%2F%2F…&User-Agent=…`（Bolan-IINA 语法）
@@ -25,7 +24,7 @@
 从 [Releases](https://github.com/zlizpro/MacastNext/releases/latest) 下载：
 
 - **Apple Silicon**：`MacastNext-<版本>-macOS-arm64.zip` / `.dmg` —— 要求 macOS 14 及以上
-- **Intel（x86_64）**：`MacastNext-<版本>-macOS-x86_64.zip` / `.dmg` —— 要求 macOS 15 及以上；DLNA / 内嵌与外部 mpv / NVA / LocalSend 文件+消息 / 直播 可用；不含 Google Cast 接收器，AirPlay 用系统自带「隔空播放接收器」
+- **Intel（x86_64）**：`MacastNext-<版本>-macOS-x86_64.zip` / `.dmg` —— 要求 macOS 15 及以上；DLNA / 内嵌与外部 mpv / NVA / LocalSend 文件+消息 / 直播 / 果多 可用；不含 Google Cast 接收器
 - 安装：解压 zip 或打开 dmg，把 **Macast Next.app**（中文系统下显示为「幕投」）拖进「应用程序」，启动后在菜单栏看到图标即可
 - 签名说明：当前为 ad-hoc 签名（未经 Apple 公证）。若首次打开提示「无法验证开发者」，请 **右键 → 打开**，或执行：
   ```bash
@@ -60,4 +59,4 @@
 
 [GPLv3](LICENSE)。
 
-幕投（Macast Next）是 [Macast](https://github.com/xfangfang/Macast)（xfangfang，GPLv3）的 Swift 重写；播放基于 [mpv](https://mpv.io/)；Google Cast 接收使用 Macast 的 `cast-receiver`；AirPlay 接收使用 [UxPlay](https://github.com/FDH2/UxPlay)（GPLv3）+ [GStreamer](https://gstreamer.freedesktop.org/)（LGPL）；DLNA / UPnP 的描述文件按规范 clean-room 编写。
+幕投（Macast Next）是 [Macast](https://github.com/xfangfang/Macast)（xfangfang，GPLv3）的 Swift 重写；播放基于 [mpv](https://mpv.io/)；Google Cast 接收使用 Macast 的 `cast-receiver`；DLNA / UPnP 的描述文件按规范 clean-room 编写。
