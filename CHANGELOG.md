@@ -1,4 +1,6 @@
 # 更新日志
+- **0.8.7**：修复 **电视直播插件在别的机器上「更新直播源后没有数据文件/没有频道」** —— 幕投启动 `eaves-live` CLI 时把数据目录环境变量 `EAVES_LIVE_DIR` 指向自己的 `~/Library/Application Support/MacastNext/Live/`（此前 CLI 默认写到檐雀目录 `EavesSparrow/Live/`，App 读 MacastNext/Live 永远读不到 channels.json）；启动时若自身 `channels.json` 不存在会自动从 `EavesSparrow/Live/channels.json` 迁移一次旧数据，更新前缺 `sources.json` 会自动补建
+
 - **0.8.6**：新增 **果多（GuoDuo）观看进度上报** —— 投到幕投上播放的短剧通过 lvguo-core `progress.report` 记录进度（每 10 秒 + 起播/暂停/拖动/切集/停止时立即上报）；在 Mac 上扫码登录红果账号时同步云端，手机端果多「继续观看」/观看记录可见；游客仅写本机
 
 - **0.8.5**：修复 **果多（GuoDuo）投屏一集播完后自动关闭、不接下一集**（短剧一集约 60–130 秒以下）——DLNACore 新增 `onMediaEOF` 钩子，GuoDuoService 在自然 EOF 后自动播放下一集（季末跳下一季第 1 集，遵循手机端自动连播开关）；最后一集/关闭自动连播时 `/api/status` 正确返回 `ended: true`；修复 `Cast` 目录不存在时 `guoduo-token` 不落盘
