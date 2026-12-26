@@ -110,7 +110,7 @@ def main():
     ap.add_argument('--notes', default='')
     ap.add_argument('--notes-url', default='')
     ap.add_argument('--min-system', default='13.0')
-    ap.add_argument('--appcast', default=os.path.join(ROOT, 'updater', 'appcast.xml'))
+    ap.add_argument('--appcast', default=os.path.join(ROOT, 'updater', 'appcast-arm64.xml'))
     ap.add_argument('--key-file', default=None)
     ap.add_argument('--dry-run', action='store_true')
     a = ap.parse_args()
