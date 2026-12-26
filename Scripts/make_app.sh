@@ -10,6 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ARCH="${ARCH:-arm64}"
+SIGN_ID="${SIGN_ID:-Macast Next Signing}"
 if [[ "$ARCH" == "x86_64" ]]; then
   BUILD_OUT="build-x86"
   BIN=".build/release/MacastNext"
@@ -158,6 +159,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>NSLocalNetworkUsageDescription</key><string>幕投 / Macast Next uses the local network to be discovered by phones and to receive DLNA / Cast / AirPlay casting (SSDP).</string>
     <key>NSBonjourServices</key><array><string>_guoduo._tcp</string></array>
     <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+    <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUScheduledCheckInterval</key><integer>86400</integer>
+    <key>SUFeedURL</key><string>https://zlizpro.github.io/MacastNext/appcast-${ARCH}.xml</string>
+    <key>SUPublicEDKey</key><string>NtLlZgWYxNLhbpAHtUjGX0xya/YKUdsUvtA0+aOQtE0=</string>
 </dict>
 </plist>
 PLIST
@@ -167,8 +172,22 @@ mkdir -p "$APP/Contents/Resources/zh-Hans.lproj" "$APP/Contents/Resources/en.lpr
 printf 'CFBundleDisplayName = "幕投";\nCFBundleName = "幕投";\n' > "$APP/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"
 printf 'CFBundleDisplayName = "Macast Next";\nCFBundleName = "Macast Next";\n' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
 
-codesign --force --sign - --identifier com.zliz.macastnext "$APP"
-codesign --verify --strict "$APP" && echo "codesign ok"
+# ---- Sparkle 2 (auto-update) ---------------------------------------------------------
+echo "==> embed Sparkle.framework"
+FW_SRC="$(find "$PWD/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework" -maxdepth 2 -name 'Sparkle.framework' 2>/dev/null | head -1)"
+if [[ -z "$FW_SRC" ]]; then
+  echo "ERROR: Sparkle.framework not found (run: swift package resolve)" >&2
+  exit 1
+fi
+ditto "$FW_SRC" "$APP/Contents/Frameworks/Sparkle.framework"
+if ! otool -l "$APP/Contents/MacOS/MacastNext" | grep -q '@executable_path/../Frameworks'; then
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/MacastNext"
+fi
+
+echo "==> codesign ($SIGN_ID)"
+codesign --force --deep --sign "$SIGN_ID" --identifier com.zliz.macastnext "$APP"
+codesign --verify --deep --strict "$APP" && echo "codesign ok"
+echo "   签名: $(codesign -dvv "$APP" 2>&1 | grep -m1 '^Authority=' || echo '未找到')"
 echo "built: $APP"
 
 if [[ "${1:-}" == "--run" ]]; then

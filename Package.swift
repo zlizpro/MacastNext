@@ -8,6 +8,9 @@ let mpvLibDir = ProcessInfo.processInfo.environment["MACAST_MPV_LIBDIR"] ?? "/op
 let package = Package(
     name: "MacastNext",
     platforms: [.macOS(.v14)],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.1"),
+    ],
     targets: [
         // libmpv C headers (client.h / render.h / render_gl.h) with custom module map.
         // Linked against Homebrew's libmpv (see MacastNext linkerSettings).
@@ -18,7 +21,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "MacastNext",
-            dependencies: ["CLibMPV"],
+            dependencies: ["CLibMPV", .product(name: "Sparkle", package: "Sparkle")],
             path: "Sources/MacastNext",
             swiftSettings: [
                 // NSOpenGLView / OpenGL are deprecated since macOS 10.14 but still the API the

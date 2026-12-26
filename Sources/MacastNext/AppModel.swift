@@ -588,13 +588,6 @@ final class AppModel: ObservableObject {
             }
         }
 
-        // Auto check updates at launch (Macast's "Auto Check Updates").
-        if s.autoCheckUpdate {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-                self?.checkForUpdates()
-            }
-        }
-
         // Test hooks: MACASTSWIFT_DEBUG=playlive<N>,softreload<seconds>,forceifacecheck
         if let dbg = ProcessInfo.processInfo.environment["MACASTSWIFT_DEBUG"] {
             for cmd in dbg.split(separator: ",").map(String.init) {
@@ -629,7 +622,7 @@ final class AppModel: ObservableObject {
                         self?.togglePhotoAuto()
                     }
                 } else if cmd == "openlive" {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                         Log.shared.info("debug: openlive")
                         LiveWindowController.shared.show()
                     }
@@ -965,6 +958,7 @@ final class AppModel: ObservableObject {
     func setAutoCheckUpdate(_ on: Bool) {
         store.update { $0.autoCheckUpdate = on }
         settings = store.settings
+        SparkleUpdater.shared.automaticallyChecksForUpdates = on
     }
 
     /// Finder → the config directory (settings.json, live.m3u8, macast.ass, watch_later…).
@@ -1110,43 +1104,9 @@ final class AppModel: ObservableObject {
     // MARK: - update check (About tab)
 
     func checkForUpdates() {
-        guard !updateChecking else { return }
-        updateChecking = true
-        updateStatus = L.t("正在检查…", "Checking…")
-        // github.com/…/releases/latest → 302 → …/releases/tag/vX.Y.Z: no API rate limit
-        // (api.github.com is rate-limited on shared IPs, so it is only the fallback)
-        let relURL = URL(string: "https://github.com/zlizpro/MacastNext/releases/latest")!
-        var req = URLRequest(url: relURL)
-        req.setValue("MacastNext", forHTTPHeaderField: "User-Agent")
-        req.timeoutInterval = 8
-        URLSession.shared.dataTask(with: req) { [weak self] _, resp, err in
-            if err == nil, let final = resp?.url?.absoluteString,
-               let r = final.range(of: "/releases/tag/") {
-                let t = String(final[r.upperBound...]).trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-                if !t.isEmpty {
-                    DispatchQueue.main.async { self?.finishUpdateCheck(tag: t) }
-                    return
-                }
-            }
-            let url = URL(string: "https://api.github.com/repos/zlizpro/MacastNext/releases/latest")!
-            var req2 = URLRequest(url: url)
-            req2.setValue("MacastNext", forHTTPHeaderField: "User-Agent")
-            req2.timeoutInterval = 8
-            URLSession.shared.dataTask(with: req2) { [weak self] data, _, err2 in
-                if let data = data,
-                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let t = obj["tag_name"] as? String {
-                    DispatchQueue.main.async { self?.finishUpdateCheck(tag: t) }
-                } else {
-                    let msg = L.t("暂无发布记录（或网络不可用）", "No releases found (or network unavailable)")
-                    DispatchQueue.main.async {
-                        self?.updateChecking = false
-                        self?.updateStatus = msg
-                        Log.shared.info("update check: \(msg) \(err2?.localizedDescription ?? "")")
-                    }
-                }
-            }.resume()
-        }.resume()
+        // Sparkle 2 原生更新（appcast: https://zlizpro.github.io/MacastNext/appcast-<arch>.xml）
+        updateStatus = nil
+        SparkleUpdater.shared.checkForUpdates()
     }
 
     private static func versionTuple(_ s: String) -> [Int] {

@@ -17,7 +17,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installSignalHandlers()
         Task { @MainActor in AppModel.shared.startIfNeeded() }
 
+        // Sparkle 2 自动更新（appcast 按架构分 arm64 / x86_64）
+        MainActor.assumeIsolated {
+            SparkleUpdater.shared.start()
+            SparkleUpdater.shared.automaticallyChecksForUpdates = AppModel.shared.settings.autoCheckUpdate
+        }
         let dbg = ProcessInfo.processInfo.environment["MACASTSWIFT_DEBUG"] ?? ""
+        if dbg.contains("checkupdates") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                MainActor.assumeIsolated { SparkleUpdater.shared.checkForUpdates() }
+            }
+        }
         // Test hook: opensettings — open the settings window shortly after launch.
         if dbg.contains("opensettings") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
