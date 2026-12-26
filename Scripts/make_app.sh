@@ -151,8 +151,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key><string>MacastNext</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.8.17</string>
-    <key>CFBundleVersion</key><string>35</string>
+    <key>CFBundleShortVersionString</key><string>0.8.18</string>
+    <key>CFBundleVersion</key><string>36</string>
     <key>LSMinimumSystemVersion</key><string>${LSMIN}</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>

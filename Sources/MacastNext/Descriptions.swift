@@ -22,7 +22,7 @@ enum DeviceXML {
         let modelName = nva ? "BRAVIA 4K 2015" : "Macast Next"
         let modelURL = nva ? "https://app.bilibili.com/" : "https://github.com/xfangfang/Macast"
         let serial = nva ? "1024" : "1"
-        let modelNumber = nva ? "1024" : "0.8.17"
+        let modelNumber = nva ? "1024" : "0.8.18"
         let nvaHeader = nva ? """
 
             <X_brandName>ATV</X_brandName>
