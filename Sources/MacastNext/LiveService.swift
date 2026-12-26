@@ -54,12 +54,16 @@ final class LiveService: ObservableObject {
     @Published private(set) var updatedAt: Date?
     @Published private(set) var updating = false
     @Published private(set) var progressText = ""
+    /// 上一次更新结果的提示（失败/保留旧列表/异常偏少时显示给用户）
+    @Published private(set) var resultNotice: String?
     @Published var sources: [LiveSourceConfig] = []
 
     let dataDir: URL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/MacastNext/Live", isDirectory: true)
     var sourcesURL: URL { dataDir.appendingPathComponent("sources.json") }
     var channelsURL: URL { dataDir.appendingPathComponent("channels.json") }
+    /// 更新前备份的上一次 channels.json（新结果为空时用来恢复）
+    private var backupChannelsURL: URL { dataDir.appendingPathComponent("channels.json.bak") }
     /// eaves-live CLI 默认写这里（EavesSparrow 数据目录）。旧版幕投没传
     /// EAVES_LIVE_DIR，导致 CLI 写这里而 App 读 MacastNext/Live → 频道为空。
     /// 仅用于读取旧数据做一次性迁移。
@@ -71,13 +75,20 @@ final class LiveService: ObservableObject {
     private var updateProc: Process?
     private var autoUpdateTried = false
 
-    static let defaultSources: [(String, String)] = [
+    /// 0.8.7 及之前的默认订阅（只有 iptv-org 三个源，实测仅约 3 个央视/0 个卫视）
+    static let legacyDefaultSources: [(String, String)] = [
         ("iptv-org 中国", "https://iptv-org.github.io/iptv/countries/cn.m3u"),
         ("iptv-org 香港", "https://iptv-org.github.io/iptv/countries/hk.m3u"),
         ("iptv-org 台湾", "https://iptv-org.github.io/iptv/countries/tw.m3u"),
         ("YanG-1989 Gather", "https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u"),
         ("vbskycn iptv4", "https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.m3u"),
         ("Kimentanm aptv", "https://raw.githubusercontent.com/Kimentanm/aptv/master/m3u/iptv.m3u"),
+    ]
+    /// 新默认：补上 best-fan 的 cn_all_status 源（镜像 + 原始地址互为备份），
+    /// 实测央视 20 个 / 卫视 34 个 / 共约 100 频道。
+    static let defaultSources: [(String, String)] = legacyDefaultSources + [
+        ("best-fan 直播源（镜像）", "https://gh.bravetimes.cn/https://raw.githubusercontent.com/best-fan/iptv-sources/master/cn_all_status.m3u8"),
+        ("best-fan 直播源", "https://raw.githubusercontent.com/best-fan/iptv-sources/master/cn_all_status.m3u8"),
     ]
 
     private init() {
@@ -98,7 +109,17 @@ final class LiveService: ObservableObject {
         }
         if let d = try? Data(contentsOf: sourcesURL),
            let f = try? JSONDecoder().decode(LiveSourcesFile.self, from: d) {
-            sources = f.sources
+            // 老默认订阅原样没改过的 → 升级到新默认（补 best-fan 源），
+            // 否则保留用户自定义/开关。
+            let oldURLs = Set(Self.legacyDefaultSources.map { $0.1 })
+            let touched = f.sources.contains { $0.url.contains("best-fan/iptv-sources") || $0.url.contains("gh.bravetimes.cn") }
+            if !touched && !f.sources.isEmpty && f.sources.allSatisfy({ oldURLs.contains($0.url) }) {
+                sources = Self.defaultSources.map { LiveSourceConfig(name: $0.0, url: $0.1, enabled: true) }
+                saveSources(sources)
+                Log.shared.info("live: migrated old default sources → added best-fan source")
+            } else {
+                sources = f.sources
+            }
         } else {
             sources = Self.defaultSources.map { LiveSourceConfig(name: $0.0, url: $0.1, enabled: true) }
             saveSources(sources)
@@ -221,7 +242,15 @@ final class LiveService: ObservableObject {
             loadSources()
         }
         updating = true
+        resultNotice = nil
         progressText = L.t("正在拉取直播源…", "Fetching sources…")
+        // 先备份旧 channels.json：eaves-live 会整份覆盖写回，若这回网络/源站全挂
+        // 拿到 0 个频道，不能把用户还能播的旧列表冲掉。
+        if FileManager.default.fileExists(atPath: channelsURL.path) {
+            try? FileManager.default.removeItem(at: backupChannelsURL)
+            try? FileManager.default.copyItem(at: channelsURL, to: backupChannelsURL)
+        }
+        let previousCount = channels.count
         let p = Process()
         p.executableURL = PluginStore.shared.liveBinaryURL
         p.arguments = ["update", "--concurrency", "96", "--timeout", "3.5"]
@@ -233,7 +262,7 @@ final class LiveService: ObservableObject {
         p.environment = env
         let pipe = Pipe()
         p.standardOutput = pipe
-        p.standardError = FileHandle.nullDevice
+        p.standardError = pipe   // 把 WARN/stderr 也接回来，方便提示源拉取失败
         updateProc = p
 
         final class Buffer: @unchecked Sendable {
@@ -268,7 +297,24 @@ final class LiveService: ObservableObject {
                 self.progressText = ""
                 self.updateProc = nil
                 self.loadChannels()
-                Log.shared.info("live: update finished status=\(status) channels=\(self.channels.count)")
+                if self.channels.isEmpty && previousCount > 0,
+                   let d = try? Data(contentsOf: self.backupChannelsURL),
+                   let old = try? JSONDecoder().decode(LiveChannelsFile.self, from: d), !old.channels.isEmpty {
+                    try? d.write(to: self.channelsURL, options: .atomic)
+                    self.loadChannels()
+                    self.resultNotice = L.t("这次更新没有拿到频道（网络或源站暂时失败），已保留原来的 \(self.channels.count) 个频道",
+                                            "Update returned no channels (network/source failure) — kept the previous \(self.channels.count) channels")
+                    Log.shared.info("live: update got 0 channels — restored \(self.channels.count) channels from backup")
+                } else if self.channels.isEmpty {
+                    self.resultNotice = L.t("这次更新没有拿到频道，请检查网络或订阅源", "Update returned no channels — check network or sources")
+                    Log.shared.info("live: update got 0 channels — nothing to restore")
+                } else if previousCount > 0 && self.channels.count * 2 < previousCount {
+                    self.resultNotice = L.t("本次只验证到 \(self.channels.count) 个频道（上次 \(previousCount) 个），部分源站可能暂时不可用；旧列表已备份为 channels.json.bak",
+                                            "Only \(self.channels.count) channels verified (previously \(previousCount)); some sources may be down — previous list saved as channels.json.bak")
+                } else {
+                    self.resultNotice = nil
+                }
+                Log.shared.info("live: update finished status=\(status) channels=\(self.channels.count) previous=\(previousCount)")
                 NotificationCenter.default.post(name: .liveChannelsUpdated, object: nil)
             }
         }
@@ -305,6 +351,8 @@ final class LiveService: ObservableObject {
             progressText = L.t("整理完成", "Finishing…")
         } else if line.hasPrefix("SOURCES ") {
             progressText = L.t("读取直播源…", "Loading sources…")
+        } else if line.hasPrefix("WARN ") {
+            Log.shared.info("live: \(line)")
         }
     }
 

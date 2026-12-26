@@ -80,6 +80,13 @@ struct LiveWindowView: View {
                 Button(L.t("更新直播源", "Update sources")) { live.runUpdate() }
                     .disabled(live.updating || !live.cliAvailable)
             }
+            if let notice = live.resultNotice {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(notice).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }
+            }
             HStack(spacing: 10) {
                 Picker("", selection: $group) {
                     Text(L.t("全部分组", "All groups")).tag("全部")
