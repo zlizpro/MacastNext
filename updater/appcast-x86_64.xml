@@ -5,5 +5,14 @@
         <link>https://zlizpro.github.io/MacastNext/appcast-x86_64.xml</link>
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
+        <item>
+            <title>Version 0.8.11</title>
+            <pubDate>Sat, 26 Dec 2026 12:00:31 +0800</pubDate>
+            <sparkle:version>29</sparkle:version>
+            <sparkle:shortVersionString>0.8.11</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.11 — Sparkle 2 自动更新：设置页检查更新/启动时自动检查改走 Sparkle 原生弹窗（GitHub Pages appcast 按 arm64/x86_64 分 feed，zip EdDSA 签名）；稳定自签身份 Macast Next Signing；旧版需手动装本版一次，之后自动更新]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.11/MacastNext-0.8.11-macOS-x86_64.zip" sparkle:edSignature="f2x7tLzokVmhyT9Hfc2504t57IUhuneCN1Bi24XQ6j3eKhsHVXYsn9bcaeJJyXr53rBCHk45wsRJ6YPrFLa3BA==" length="81982606" type="application/octet-stream" />
+        </item>
     </channel>
 </rss>
