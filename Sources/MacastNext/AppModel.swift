@@ -402,7 +402,13 @@ final class AppModel: ObservableObject {
 
     func start() {
         guard !isRunning else { return }
-        let s = store.settings
+        var s = store.settings
+        if s.guoduoEnabled && !s.nvaEnabled {
+            store.update { $0.nvaEnabled = true }
+            settings = store.settings
+            s = store.settings
+            Log.shared.info("NVA auto-enabled (GuoDuo enabled → Bilibili TV / 果多 cast discovery)")
+        }
         // HTTP/UPnP header values must be US-ASCII: operatingSystemVersionString is localized
         // ("版本27.3（版号26C62）" on zh systems) and can make client UPnP parsers drop the reply.
         let osv = ProcessInfo.processInfo.operatingSystemVersion
@@ -486,7 +492,7 @@ final class AppModel: ObservableObject {
 
         _ = UserScripts.dir   // make sure ~/Library/Application Support/MacastNext/scripts exists
 
-        let ssdp = SSDPService(uuid: s.uuid, httpPort: http.port, server: serverHeader)
+        let ssdp = SSDPService(uuid: s.uuid, httpPort: http.port, server: serverHeader, nvaEnabled: s.nvaEnabled)
         ssdp.start()
 
         wireEngine(engine, core: core)
@@ -1126,7 +1132,7 @@ final class AppModel: ObservableObject {
     /// Called on the main queue with the latest release tag (e.g. "v0.8.3").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.13"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.14"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)
@@ -1216,7 +1222,10 @@ final class AppModel: ObservableObject {
 
     func setGuoduo(_ on: Bool) {
         guard on != store.settings.guoduoEnabled else { return }
-        store.update { $0.guoduoEnabled = on }
+        store.update {
+            $0.guoduoEnabled = on
+            if on { $0.nvaEnabled = true }   // 果多/B站投屏搜索需要 NVA（云视听小电视）广告
+        }
         settings = store.settings
         Log.shared.info("GuoDuo protocol → \(on)")
         if isRunning { stop(); start() }

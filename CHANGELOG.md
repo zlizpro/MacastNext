@@ -1,5 +1,8 @@
 # 更新日志
 
+- **0.8.14**：修复手机果多/投屏搜不到 —— 对齐 tvbox-silicon/云视听小电视的 SSDP 发现：NVA 开启时 M-SEARCH 增发 `USN: uuid:atvbilibili&<uuid>::upnp:rootdevice`（Bilibili TV 式应答）并加入 `NirvanaControl:3` 服务；设备描述使用 tvbox-silicon 同款 B 站字段（manufacturer Bilibili Inc. / 云视听小电视 / BRAVIA 4K 2015 / X_brandName ATV / ottVersion 105500 / capability 255）；开启果多协议时自动同时开启 NVA（B站/果多投屏需要），确保手机端搜得到并能投
+
+
 - **0.8.13**：修复央视 6 套等跳转源被丢弃、恢复 legacy-live.m3u8 中的流畅线路 —— 直播插件 `eaves-live` 升级 **1.1.2**：验证 m3u8 时用 curl `-L` 跳转后的最终 URL 解析相对分片（69.30.245.50 这类需要 302 跳转的源之前验证必失败），并把 `legacy-live.m3u8` 的线路排在每个频道首位；点「更新直播源 / 立即寻找新源」会自动把插件更新到 1.1.2 再执行；修复历史数据里「旧版自定义直播列表」指向 EavesSparrow 路径的问题（改用本 App 自己的 legacy-live.m3u8）
 
 
