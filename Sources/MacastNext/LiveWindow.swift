@@ -218,8 +218,10 @@ struct LiveSourcesSheet: View {
             }
             .frame(minHeight: 180)
             HStack(spacing: 8) {
-                TextField(L.t("名称（可选）", "Name (optional)"), text: $newName).frame(width: 130)
+                TextField(L.t("名称（可选）", "Name (optional)"), text: $newName).frame(width: 110)
                 TextField(L.t("m3u 链接或本地路径", "m3u URL or local path"), text: $newURL)
+                Button(L.t("选择文件…", "Local file…")) { importLocalFile() }
+                    .help(L.t("选择本地 M3U / M3U8 播放列表文件作为直播源", "Pick a local M3U / M3U8 playlist file as a source"))
                 Button(L.t("添加", "Add")) {
                     live.addSource(name: newName, url: newURL)
                     newName = ""
@@ -237,6 +239,23 @@ struct LiveSourcesSheet: View {
             }
         }
         .padding(18)
-        .frame(width: 580, height: 440)
+        .frame(width: 620, height: 440)
+    }
+
+    /// 本地 M3U/M3U8 文件导入入口：选完直接作为启用的自定义源加入列表。
+    private func importLocalFile() {
+        let panel = NSOpenPanel()
+        panel.title = L.t("选择本地 M3U 播放列表", "Choose a local M3U playlist")
+        panel.prompt = L.t("导入", "Import")
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            let typed = newName.trimmingCharacters(in: .whitespaces)
+            let fallback = url.deletingPathExtension().lastPathComponent
+            live.addSource(name: typed.isEmpty ? fallback : typed, url: url.path)
+            newName = ""
+            newURL = ""
+        }
     }
 }

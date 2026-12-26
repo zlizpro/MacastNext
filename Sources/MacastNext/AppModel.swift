@@ -628,6 +628,11 @@ final class AppModel: ObservableObject {
                         Log.shared.info("debug: phototest auto OFF")
                         self?.togglePhotoAuto()
                     }
+                } else if cmd == "openlive" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                        Log.shared.info("debug: openlive")
+                        LiveWindowController.shared.show()
+                    }
                 } else if cmd == "notifytest" {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                         Log.shared.info("debug: notifytest")

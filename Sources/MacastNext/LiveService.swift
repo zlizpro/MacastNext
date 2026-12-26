@@ -159,7 +159,13 @@ final class LiveService: ObservableObject {
         guard !u.isEmpty, !sources.contains(where: { $0.url == u }) else { return }
         var list = sources
         let n = name.trimmingCharacters(in: .whitespaces)
-        list.append(LiveSourceConfig(name: n.isEmpty ? (URL(string: u)?.host ?? "自定义源") : n, url: u, enabled: true))
+        let fallback: String
+        if u.lowercased().hasPrefix("http://") || u.lowercased().hasPrefix("https://") {
+            fallback = URL(string: u)?.host ?? L.t("自定义源", "Custom source")
+        } else {
+            fallback = URL(fileURLWithPath: u).deletingPathExtension().lastPathComponent
+        }
+        list.append(LiveSourceConfig(name: n.isEmpty ? fallback : n, url: u, enabled: true))
         saveSources(list)
     }
 
