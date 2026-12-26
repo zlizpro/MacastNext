@@ -304,7 +304,11 @@ final class PluginInstaller: ObservableObject {
     private func afterInstall(_ kind: PluginKind) {
         switch kind {
         case .lvguoCore:
-            AppModel.shared.setGuoduo(true)
+            if AppModel.shared.settings.guoduoEnabled {
+                AppModel.shared.castPluginDidChange()
+            } else {
+                AppModel.shared.setGuoduo(true)
+            }
         case .live:
             AppModel.shared.setLive(true)
         }
@@ -319,7 +323,11 @@ final class PluginInstaller: ObservableObject {
         Log.shared.info("plugin uninstalled: \(kind.rawValue)")
         switch kind {
         case .lvguoCore:
-            AppModel.shared.setGuoduo(false)
+            if AppModel.shared.settings.castReceiveEnabled {
+                AppModel.shared.castPluginDidChange()
+            } else {
+                AppModel.shared.setGuoduo(false)
+            }
         case .live:
             AppModel.shared.setLive(false)
         }

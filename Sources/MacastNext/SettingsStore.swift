@@ -36,6 +36,7 @@ struct AppSettings: Codable, Sendable {
     var playerWindowPosition: String = "center" // center | topRight | topLeft | bottomRight | bottomLeft
     var mpvPath: String = ""                    // empty = auto-detect
     var castEnabled: Bool = false               // M5: Google Cast via bundled cast-receiver
+    var castReceiveEnabled: Bool = false        // 统一投屏开关：果多 / 云视听小电视（NVA + GuoDuo）
     var nvaEnabled: Bool = false                // M5: NVA 哔哩必连 (Bilibili TV) protocol
     var localSendEnabled: Bool = false          // LocalSend-compatible file receiving (port 53317)
     var guoduoEnabled: Bool = false             // GuoDuo TV protocol (果多手机版「投到电视」/遥控)
@@ -51,7 +52,7 @@ struct AppSettings: Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case friendlyName, uuid, port, defaultVolume, ontop, hwdecEnabled, player, webAutoCopy
-        case startAtLogin, autoStartCast, menuBarIconStyle, language, appearance, playerWindowSize, playerWindowPosition, mpvPath, castEnabled, nvaEnabled, localSendEnabled, guoduoEnabled, liveEnabled, liveAutoUpdate, liveAutoDiscover
+        case startAtLogin, autoStartCast, menuBarIconStyle, language, appearance, playerWindowSize, playerWindowPosition, mpvPath, castEnabled, castReceiveEnabled, nvaEnabled, localSendEnabled, guoduoEnabled, liveEnabled, liveAutoUpdate, liveAutoDiscover
         case autoCheckUpdate, forceDedicatedGPU, blockedInterfaces, additionalInterfaces, photoInterval
     }
 
@@ -81,6 +82,7 @@ struct AppSettings: Codable, Sendable {
         nvaEnabled = try c.decodeIfPresent(Bool.self, forKey: .nvaEnabled) ?? false
         localSendEnabled = try c.decodeIfPresent(Bool.self, forKey: .localSendEnabled) ?? false
         guoduoEnabled = try c.decodeIfPresent(Bool.self, forKey: .guoduoEnabled) ?? false
+        castReceiveEnabled = try c.decodeIfPresent(Bool.self, forKey: .castReceiveEnabled) ?? (nvaEnabled || guoduoEnabled)
         liveEnabled = try c.decodeIfPresent(Bool.self, forKey: .liveEnabled) ?? false
         liveAutoUpdate = try c.decodeIfPresent(Bool.self, forKey: .liveAutoUpdate) ?? true
         liveAutoDiscover = try c.decodeIfPresent(Bool.self, forKey: .liveAutoDiscover) ?? true

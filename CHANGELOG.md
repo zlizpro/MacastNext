@@ -1,5 +1,8 @@
 # 更新日志
 
+- **0.8.15**：投屏开关合二为一 —— 设置里收成一个「果多 / 云视听小电视投屏」开关（打开即同时启用 NVA 基础投屏 + 果多完整协议并广播 SSDP/Bonjour），原有 NVA / 果多 / Google Cast 单独开关收进「高级设置」；打开开关时若未安装 `lvguo-core` 取流核心插件会自动后台安装（sha256 校验，失败状态显示在开关下方并可重试），**安装失败/离线/未安装时 NVA 基础投屏照常可用**（手机果多/哔哩哔哩投屏列表能搜到能投），果多遥控/选剧/进度等完整功能在插件就绪后自动启用；取流核心缺失时不再启动半残 GuoDuo 协议，插件安装/卸载后自动重启投屏服务
+
+
 - **0.8.14**：修复手机果多/投屏搜不到 —— 对齐 tvbox-silicon/云视听小电视的 SSDP 发现：NVA 开启时 M-SEARCH 增发 `USN: uuid:atvbilibili&<uuid>::upnp:rootdevice`（Bilibili TV 式应答）并加入 `NirvanaControl:3` 服务；设备描述使用 tvbox-silicon 同款 B 站字段（manufacturer Bilibili Inc. / 云视听小电视 / BRAVIA 4K 2015 / X_brandName ATV / ottVersion 105500 / capability 255）；开启果多协议时自动同时开启 NVA（B站/果多投屏需要），确保手机端搜得到并能投
 
 

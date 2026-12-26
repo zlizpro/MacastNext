@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.15</title>
+            <pubDate>Sat, 26 Dec 2026 13:30:15 +0800</pubDate>
+            <sparkle:version>33</sparkle:version>
+            <sparkle:shortVersionString>0.8.15</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.15 — 投屏开关统一：果多/云视听小电视一个开关；缺 lvguo-core 自动后台安装，失败不影响基础 NVA 投屏（手机能搜到能投）；高级单独协议开关保留；插件就绪后自动启用果多遥控/选剧/进度]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.15/MacastNext-0.8.15-macOS-arm64.zip" sparkle:edSignature="JgcjNb9VC1M4VuRBwr4wr+o+hsenukhLsoiefaQB8ALRODn6UPdlkLRrELa1GG+uC3c4trm3S4VmGwUOrvi5Dw==" length="81912465" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.14</title>
             <pubDate>Sat, 26 Dec 2026 13:16:57 +0800</pubDate>
             <sparkle:version>32</sparkle:version>
