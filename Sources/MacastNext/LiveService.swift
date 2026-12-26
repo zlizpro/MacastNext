@@ -151,6 +151,21 @@ final class LiveService: ObservableObject {
             } else {
                 sources = f.sources
             }
+            // 修复旧版自定义列表的路径：历史数据可能指向 EavesSparrow/Live，但本 App 自己目录下有 legacy-live.m3u8
+            let ownLegacy = dataDir.appendingPathComponent("legacy-live.m3u8").path
+            var pathFixed = false
+            if FileManager.default.fileExists(atPath: ownLegacy) {
+                for i in sources.indices where sources[i].url.contains("EavesSparrow/Live/legacy-live.m3u8") || sources[i].name == "旧版自定义直播列表" {
+                    if sources[i].url != ownLegacy {
+                        sources[i].url = ownLegacy
+                        pathFixed = true
+                    }
+                }
+            }
+            if pathFixed {
+                saveSources(sources)
+                Log.shared.info("live: repaired legacy-live.m3u8 source path → \(ownLegacy)")
+            }
         } else {
             ignoredURLs = []
             lastDiscoverAtEpoch = nil
@@ -297,11 +312,16 @@ final class LiveService: ObservableObject {
     /// 用户点「更新直播源」/自动更新的入口：开了自动寻找且到期时先 discover 再 update。
     func runUpdate() {
         guard !updating, !discovering, cliAvailable else { return }
-        if AppModel.shared.settings.liveAutoDiscover && discoverDue() {
-            Log.shared.info("live: discover due before update")
-            runDiscover { [weak self] in self?.performUpdate() }
-        } else {
-            performUpdate()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await PluginInstaller.shared.ensureLivePluginReady()
+            guard !self.updating, !self.discovering, self.cliAvailable else { return }
+            if AppModel.shared.settings.liveAutoDiscover && self.discoverDue() {
+                Log.shared.info("live: discover due before update")
+                self.runDiscover { [weak self] in self?.performUpdate() }
+            } else {
+                self.performUpdate()
+            }
         }
     }
 

@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.13</title>
+            <pubDate>Sat, 26 Dec 2026 12:41:32 +0800</pubDate>
+            <sparkle:version>31</sparkle:version>
+            <sparkle:shortVersionString>0.8.13</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.13 — 修复央视6套等跳转源被丢弃：直播插件 1.1.2 修复 HTTP 重定向后相对地址解析，并优先保留 legacy-live.m3u8 线路（CCTV-6 恢复为 69.30.245.50 首位）；点更新/立即寻找会自动升级插件到 1.1.2；修复跨 App legacy 路径]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.13/MacastNext-0.8.13-macOS-arm64.zip" sparkle:edSignature="4X19sB5BFwZ+2yfvnHYF2I2EzlXGCtWpQCgXK7bmVmdpAAH0JJb6+zouzqVqkhX46NdBNWyxlu2NM5u/80jeDA==" length="81900489" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.12</title>
             <pubDate>Sat, 26 Dec 2026 12:22:35 +0800</pubDate>
             <sparkle:version>30</sparkle:version>
