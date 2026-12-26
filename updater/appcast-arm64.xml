@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.17</title>
+            <pubDate>Sat, 26 Dec 2026 14:05:17 +0800</pubDate>
+            <sparkle:version>35</sparkle:version>
+            <sparkle:shortVersionString>0.8.17</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.17 — 修复果多旧配对显示「请重新连接这台电脑」并隐藏搜索设备：needPassword=false 时不再强制校验持久 Bearer token，旧配对免重连恢复，DTVFinder 正常刷新发现]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.17/MacastNext-0.8.17-macOS-arm64.zip" sparkle:edSignature="aXYHhqOwv2Xuqe8gvF8ilfhzAdQEue8bB+BfJTp3HTd5T2AuaYQDDziJabgZ++tGv4Vb9OY3/YJK7C0E39s0Aw==" length="81913013" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.16</title>
             <pubDate>Sat, 26 Dec 2026 13:42:48 +0800</pubDate>
             <sparkle:version>34</sparkle:version>
