@@ -1204,6 +1204,20 @@ final class AppModel: ObservableObject {
         Log.shared.info("live auto update → \(on)")
     }
 
+    func setLiveAutoDiscover(_ on: Bool) {
+        guard on != store.settings.liveAutoDiscover else { return }
+        store.update { $0.liveAutoDiscover = on }
+        settings = store.settings
+        Log.shared.info("live auto discover → \(on)")
+        if on {
+            // 首次开启且距上次寻找已满 7 天（或从未找过）→ 立即找一次
+            let live = LiveService.shared
+            if live.cliAvailable && !live.discovering && !live.updating && live.discoverDue() {
+                live.discoverNow()
+            }
+        }
+    }
+
     func playLive(_ ch: LiveChannel, sourceIndex: Int = 0) {
         guard let core = core else { return }
         let url: String?

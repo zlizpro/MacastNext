@@ -41,6 +41,7 @@ struct AppSettings: Codable, Sendable {
     var guoduoEnabled: Bool = false             // GuoDuo TV protocol (果多手机版「投到电视」/遥控)
     var liveEnabled: Bool = false               // Live TV plugin (频道下拉 + 管理窗口)
     var liveAutoUpdate: Bool = true             // live plugin: auto-refresh/verify channels every 24h
+    var liveAutoDiscover: Bool = true           // live plugin: auto-discover new public sources every 7 days
     // --- 2026-12-20 Macast 对齐 ---
     var autoCheckUpdate: Bool = true            // check GitHub releases at launch
     var forceDedicatedGPU: Bool = false         // mpv --macos-force-dedicated-gpu (dual-GPU Macs)
@@ -50,7 +51,7 @@ struct AppSettings: Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case friendlyName, uuid, port, defaultVolume, ontop, hwdecEnabled, player, webAutoCopy
-        case startAtLogin, autoStartCast, menuBarIconStyle, language, appearance, playerWindowSize, playerWindowPosition, mpvPath, castEnabled, nvaEnabled, localSendEnabled, guoduoEnabled, liveEnabled, liveAutoUpdate
+        case startAtLogin, autoStartCast, menuBarIconStyle, language, appearance, playerWindowSize, playerWindowPosition, mpvPath, castEnabled, nvaEnabled, localSendEnabled, guoduoEnabled, liveEnabled, liveAutoUpdate, liveAutoDiscover
         case autoCheckUpdate, forceDedicatedGPU, blockedInterfaces, additionalInterfaces, photoInterval
     }
 
@@ -82,6 +83,7 @@ struct AppSettings: Codable, Sendable {
         guoduoEnabled = try c.decodeIfPresent(Bool.self, forKey: .guoduoEnabled) ?? false
         liveEnabled = try c.decodeIfPresent(Bool.self, forKey: .liveEnabled) ?? false
         liveAutoUpdate = try c.decodeIfPresent(Bool.self, forKey: .liveAutoUpdate) ?? true
+        liveAutoDiscover = try c.decodeIfPresent(Bool.self, forKey: .liveAutoDiscover) ?? true
         autoCheckUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdate) ?? true
         forceDedicatedGPU = try c.decodeIfPresent(Bool.self, forKey: .forceDedicatedGPU) ?? false
         blockedInterfaces = try c.decodeIfPresent([String].self, forKey: .blockedInterfaces) ?? []
