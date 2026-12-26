@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.16</title>
+            <pubDate>Sat, 26 Dec 2026 13:42:48 +0800</pubDate>
+            <sparkle:version>34</sparkle:version>
+            <sparkle:shortVersionString>0.8.16</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.16 — 修复手机果多搜不到：果多普通投屏扫 /24 固定端口（49152/49153/49154/9958/7676/52323/38400），幕投固定端口 49153（檐雀 49152 并存），旧随机端口自动迁移；SSDP 对齐 tvbox-silicon 单包 atvbilibili& + X_DLNACAP]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.16/MacastNext-0.8.16-macOS-arm64.zip" sparkle:edSignature="JVudFh72Ew9cpts+3rn0AO/5KU8bJXpfxnVNLr7YkelprmdgK7bgm26X9FERjel4DYNbXJydiQvcCu2PCRLBDQ==" length="81913427" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.15</title>
             <pubDate>Sat, 26 Dec 2026 13:30:15 +0800</pubDate>
             <sparkle:version>33</sparkle:version>
