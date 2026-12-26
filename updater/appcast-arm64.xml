@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.19</title>
+            <pubDate>Sat, 26 Dec 2026 14:34:47 +0800</pubDate>
+            <sparkle:version>37</sparkle:version>
+            <sparkle:shortVersionString>0.8.19</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.19 — 设置页始终显示果多取流核心插件状态与版本（已安装 vX / 未安装 / 安装中 / 失败 / 可更新）]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.19/MacastNext-0.8.19-macOS-arm64.zip" sparkle:edSignature="zL6RG2f90W5UI1IXQ38rreMg9YT3fpnS4W4PQi5WynE4YYaOPsI0ZOmDinr6KHASbTQ+1kpztShnDN709jyXDg==" length="81909128" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.18</title>
             <pubDate>Sat, 26 Dec 2026 14:27:13 +0800</pubDate>
             <sparkle:version>36</sparkle:version>
