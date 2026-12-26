@@ -60,6 +60,13 @@ final class LiveService: ObservableObject {
         .appendingPathComponent("Library/Application Support/MacastNext/Live", isDirectory: true)
     var sourcesURL: URL { dataDir.appendingPathComponent("sources.json") }
     var channelsURL: URL { dataDir.appendingPathComponent("channels.json") }
+    /// eaves-live CLI 默认写这里（EavesSparrow 数据目录）。旧版幕投没传
+    /// EAVES_LIVE_DIR，导致 CLI 写这里而 App 读 MacastNext/Live → 频道为空。
+    /// 仅用于读取旧数据做一次性迁移。
+    private var legacyEavesDataDir: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/EavesSparrow/Live", isDirectory: true)
+    }
 
     private var updateProc: Process?
     private var autoUpdateTried = false
@@ -146,6 +153,16 @@ final class LiveService: ObservableObject {
     }
 
     func loadChannels() {
+        if !FileManager.default.fileExists(atPath: channelsURL.path) {
+            // Migrate channels.json written by an older build that let the
+            // CLI default to ~/Library/Application Support/EavesSparrow/Live.
+            let legacy = legacyEavesDataDir.appendingPathComponent("channels.json")
+            if let d = try? Data(contentsOf: legacy) {
+                ensureDir()
+                try? d.write(to: channelsURL, options: .atomic)
+                Log.shared.info("live: migrated channels.json from EavesSparrow/Live")
+            }
+        }
         guard let d = try? Data(contentsOf: channelsURL) else {
             channels = []
             updatedAt = nil
@@ -199,11 +216,21 @@ final class LiveService: ObservableObject {
 
     func runUpdate() {
         guard !updating, cliAvailable else { return }
+        ensureDir()
+        if !FileManager.default.fileExists(atPath: sourcesURL.path) {
+            loadSources()
+        }
         updating = true
         progressText = L.t("正在拉取直播源…", "Fetching sources…")
         let p = Process()
         p.executableURL = PluginStore.shared.liveBinaryURL
         p.arguments = ["update", "--concurrency", "96", "--timeout", "3.5"]
+        // eaves-live 默认写 ~/Library/Application Support/EavesSparrow/Live；
+        // 必须把它的数据目录指到幕投自己的 Live 目录，否则 sources/channels
+        // 都落在 EavesSparrow 下，App 永远读不到 channels.json。
+        var env = ProcessInfo.processInfo.environment
+        env["EAVES_LIVE_DIR"] = dataDir.path
+        p.environment = env
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = FileHandle.nullDevice
