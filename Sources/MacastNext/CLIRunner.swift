@@ -32,7 +32,7 @@ enum CLIRunner {
     }
 
     private static func printVersionBanner() {
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.11"
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.12"
         let s = SettingsStore.shared.settings
         print("\(AppIdentity.name) \(v) — headless (--cli)")
         print("settings: \(SettingsStore.shared.path.path)")

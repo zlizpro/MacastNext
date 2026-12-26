@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.12</title>
+            <pubDate>Sat, 26 Dec 2026 12:22:35 +0800</pubDate>
+            <sparkle:version>30</sparkle:version>
+            <sparkle:shortVersionString>0.8.12</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.12 — 修复点「立即寻找新源」没反应：旧版/未安装直播插件时自动安装或更新到 1.1.1 后再寻找，失败时面板显示明确错误；直播插件保持 1.1.1]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.12/MacastNext-0.8.12-macOS-x86_64.zip" sparkle:edSignature="NAHGbkHLpL1cEXXdwqY1pnDuTS4rKIBpTLEbvHo9Zj+bRbTsPp6q7PBA+GPZrxjGe+tNh8G2JdCrj2tc8ZOOAA==" length="81988187" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.11</title>
             <pubDate>Sat, 26 Dec 2026 12:00:31 +0800</pubDate>
             <sparkle:version>29</sparkle:version>

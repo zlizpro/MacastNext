@@ -275,6 +275,28 @@ final class PluginInstaller: ObservableObject {
         }
     }
 
+    /// 确保 live 插件存在且支持 discover：缺失→自动安装；版本 < 1.1.0 → 自动更新到目录最新版。
+    /// 返回 true 表示可以启动 discover。
+    func ensureLivePluginReady() async -> Bool {
+        let store = PluginStore.shared
+        if !store.isInstalled(.live) {
+            await install(.live)
+            return store.isInstalled(.live)
+        }
+        let cur = store.installedVersion(.live) ?? "0"
+        guard !pluginVersionAtLeast(cur, "1.1.0") else { return true }
+        do {
+            let cat = try await catalog()
+            guard let entry = cat["live"] else { return false }
+            await install(.live)
+            let now = store.installedVersion(.live) ?? "0"
+            return pluginVersionAtLeast(now, "1.1.0") && pluginVersionAtLeast(now, entry.version)
+        } catch {
+            Log.shared.error("live plugin auto-update failed: \(error.localizedDescription)")
+            return false
+        }
+    }
+
     /// 装完后的联动
     private func afterInstall(_ kind: PluginKind) {
         switch kind {
