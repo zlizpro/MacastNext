@@ -11,6 +11,7 @@ signal(SIGPIPE, SIG_IGN)
 // 0.8.2: internal rename MacastSwift → MacastNext (data/cache dirs) — migrate once before anything
 // reads the settings store.
 LegacyMigration.run()
+configureMacPluginKit()
 
 let cliArgs = CommandLine.arguments
 

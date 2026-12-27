@@ -18,6 +18,7 @@ struct SettingsView: View {
         .onAppear {
             nameDraft = model.friendlyName
             mpvPathDraft = model.settings.mpvPath
+            Task { await installer.checkForUpdates() }
         }
     }
 

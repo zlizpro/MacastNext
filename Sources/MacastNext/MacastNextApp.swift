@@ -17,6 +17,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installSignalHandlers()
         Task { @MainActor in AppModel.shared.startIfNeeded() }
 
+        // 启动后静默检查并升级已安装插件（lvguo-core / live 等；不动主程序）
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            let updated = await PluginInstaller.shared.autoUpdateOutdatedPlugins()
+            if !updated.isEmpty {
+                Log.shared.info("plugin auto-update finished: \(updated.map(\.rawValue).joined(separator: ","))")
+            }
+        }
+
         // Sparkle 2 自动更新（appcast 按架构分 arm64 / x86_64）
         MainActor.assumeIsolated {
             SparkleUpdater.shared.start()

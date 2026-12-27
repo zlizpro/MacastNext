@@ -10,6 +10,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.1"),
+        .package(path: "../MacPluginKit"),
     ],
     targets: [
         // libmpv C headers (client.h / render.h / render_gl.h) with custom module map.
@@ -21,7 +22,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "MacastNext",
-            dependencies: ["CLibMPV", .product(name: "Sparkle", package: "Sparkle")],
+            dependencies: ["CLibMPV", .product(name: "Sparkle", package: "Sparkle"), .product(name: "MacPluginKit", package: "MacPluginKit")],
             path: "Sources/MacastNext",
             swiftSettings: [
                 // NSOpenGLView / OpenGL are deprecated since macOS 10.14 but still the API the
