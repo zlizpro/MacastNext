@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.22</title>
+            <pubDate>Sun, 27 Dec 2026 12:11:04 +0800</pubDate>
+            <sparkle:version>40</sparkle:version>
+            <sparkle:shortVersionString>0.8.22</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.22 — 手机断开/停止关窗：Stop 0.4s 关 mpv；暂停后 15s 无请求关窗；锁屏不打断当前集、播完停并 4s 关窗；空闲回收 90s→4s]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.22/MacastNext-0.8.22-macOS-x86_64.zip" sparkle:edSignature="fEzcfqC6c2hhJwUzopitapk4O6fkJcgeh60nXqJhNn+xybkFY4tjwyjNZWidjGtDqPUaQCdNss5MGJqH2DKDDA==" length="82014431" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.21</title>
             <pubDate>Sun, 27 Dec 2026 11:40:34 +0800</pubDate>
             <sparkle:version>39</sparkle:version>
