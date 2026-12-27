@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.24</title>
+            <pubDate>Sun, 27 Dec 2026 12:38:39 +0800</pubDate>
+            <sparkle:version>42</sparkle:version>
+            <sparkle:shortVersionString>0.8.24</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.24 — 切下一集同窗口连续播放不闪窗（keep-open + eof-reached）；最后一集 4s 回收；重试期间不报 ended]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.24/MacastNext-0.8.24-macOS-arm64.zip" sparkle:edSignature="+tiMPYPuEg4P4zEOQKoZ61wwNhjSNLt6S7ODI98HhMZGxsyycjfBjieSmuksNlOnVet8EV5yOlFndOg8qme5BQ==" length="81917039" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.23</title>
             <pubDate>Sun, 27 Dec 2026 12:27:11 +0800</pubDate>
             <sparkle:version>41</sparkle:version>
