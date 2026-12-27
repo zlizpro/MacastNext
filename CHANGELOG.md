@@ -1,5 +1,8 @@
 # 更新日志
 
+- **0.8.21**：修复果多投屏画面静止/断开后卡死 —— ①显示器休眠时启动 mpv 会卡死在 `MacCommon.swapBuffer()`，现在开始播放前若显示器在睡先 `IOPMAssertionDeclareUserActivity` 唤醒并等醒再加载，播放期间持有 `PreventUserIdleDisplaySleep` 防休眠；②停止/断开时 mpv 2.5 秒未响应 `stop` 直接 SIGKILL（不再残留冻结窗口）；③加载 4 秒无响应判定 mpv 卡死 → 报错 + SIGKILL 并由果多重试本集（实测 SIGSTOP 模拟挂起 4 秒后自动换新 mpv 续播）
+
+
 - **0.8.20**：修复手机果多投屏播完一集就断开 —— ①自然播完自动切下一集期间 `/api/status` 保持 `ended=false / loading=true / playing=true`（此前切集有几百毫秒 `noMediaPresent` 空窗，手机轮询命中 `ended=true` 就断开）；②mpv 加载失败（`file_error: loading failed`，lvguo-core 首次取流偶发失败）自动调 `core.play` 换新地址重试本集最多 2 次（保留播放进度），不再直接把 transport 打成 STOPPED
 
 

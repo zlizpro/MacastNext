@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.21</title>
+            <pubDate>Sun, 27 Dec 2026 11:40:34 +0800</pubDate>
+            <sparkle:version>39</sparkle:version>
+            <sparkle:shortVersionString>0.8.21</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.21 — 修复果多画面静止/断开卡死：显示器睡时先唤醒再启动 mpv，播放中防休眠；mpv 挂起 2.5s 停止/4s 加载超时 SIGKILL 并由果多重试]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.21/MacastNext-0.8.21-macOS-x86_64.zip" sparkle:edSignature="+wInDMey3Iaku4n4WLCocdbq5ex6zNXUrgBjAWQwz6ui0vUbzKF5x5i01qfRajx76NLAMe6WGBKNA0Zjfjn+Dw==" length="82010306" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.20</title>
             <pubDate>Sun, 27 Dec 2026 10:41:56 +0800</pubDate>
             <sparkle:version>38</sparkle:version>
