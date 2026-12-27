@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.20</title>
+            <pubDate>Sun, 27 Dec 2026 10:41:56 +0800</pubDate>
+            <sparkle:version>38</sparkle:version>
+            <sparkle:shortVersionString>0.8.20</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.20 — 修复果多播完一集就断开：切下一集期间 status 保持 ended=false/loading=true；mpv 加载失败自动重试本集最多 2 次]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.20/MacastNext-0.8.20-macOS-x86_64.zip" sparkle:edSignature="qd4VcZqyBHVgj4FBmbvC6NDdguDvPQQXNSFauqCLLTICrBjlRY53zIZpCmlr7+4O/MqXpomGWijqzB89lm49BQ==" length="82005474" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.19</title>
             <pubDate>Sat, 26 Dec 2026 14:34:47 +0800</pubDate>
             <sparkle:version>37</sparkle:version>

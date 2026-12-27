@@ -1,5 +1,8 @@
 # 更新日志
 
+- **0.8.20**：修复手机果多投屏播完一集就断开 —— ①自然播完自动切下一集期间 `/api/status` 保持 `ended=false / loading=true / playing=true`（此前切集有几百毫秒 `noMediaPresent` 空窗，手机轮询命中 `ended=true` 就断开）；②mpv 加载失败（`file_error: loading failed`，lvguo-core 首次取流偶发失败）自动调 `core.play` 换新地址重试本集最多 2 次（保留播放进度），不再直接把 transport 打成 STOPPED
+
+
 - **0.8.19**：设置页「手机投屏」下方始终显示果多取流核心插件状态：已安装显示 `v1.5.1 已安装`（有新版本时提示并可一键更新）、未安装显示安装按钮、下载/安装/失败实时显示；手机投屏关闭时也能看到插件版本
 
 

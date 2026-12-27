@@ -99,10 +99,19 @@ final class AppModel: ObservableObject {
         engine.onEvent = { ev in
             if case .error(let message) = ev {
                 Notifier.notify(title: AppIdentity.name, body: message)
-                Task { @MainActor in AppModel.shared.retryLiveIfNeeded() }
+                Task { @MainActor in
+                    AppModel.shared.retryLiveIfNeeded()
+                    AppModel.shared.retryGuoDuoIfNeeded(message)
+                }
             }
             Task { await core.ingest(ev) }
         }
+    }
+
+    /// 果多播放加载失败（偶发首次取流失败）→ GuoDuoService 重试本集一次
+    private func retryGuoDuoIfNeeded(_ message: String) {
+        guard let g = guoduoSvc else { return }
+        Task { await g.handlePlaybackError(message) }
     }
 
     /// HUD photo-slideshow buttons (embedded libmpv window) → AppModel.
@@ -1202,7 +1211,7 @@ final class AppModel: ObservableObject {
     /// Called on the main queue with the latest release tag (e.g. "v0.8.3").
     private func finishUpdateCheck(tag: String) {
         let latest = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.19"
+        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.20"
         // Semantic compare: only a strictly newer tag counts (a stale GitHub 302 cache may
         // still point at the previous release right after a publish).
         let hasNew = AppModel.versionIsNewer(latest, than: cur)
