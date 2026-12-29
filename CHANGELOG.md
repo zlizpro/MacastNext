@@ -1,5 +1,8 @@
 # 更新日志
 
+- **0.8.26**：新增 Cast+（华为鸿蒙无线投屏）插件 `castplus`（jseparator/CastPlus v0.1.24 Rust 内核，MIT）：鸿蒙手机「控制中心 → 无线投屏」可发现本机，6 位 PIN 配对 + 钥匙串免输码重连；宿主内置原生低延迟播放器（VideoToolbox + Metal + AVFoundation、自动裁剪、W/F/C/M/Esc）与 UIBC 反控；画质 6 档 / 画面比例 4 种；端口单实例检测（UDP 5684 / TCP 62110）；设置→协议 重构为分类卡片（DLNA / 手机投屏 / Google Cast / Cast+ / 电视直播 / 文件传送）+ 窗口 680×600 可滚动；修复服务管道线程泄漏、停止时主线程等待等审计问题
+
+
 - **0.8.25**：插件体系抽到共享包 MacPluginKit（与檐雀共用同一套下载/校验/安装/更新与 lvguo-core dlopen 封装，lvguo-core ABI 加载时强制校验=1）；启动 5 秒后静默自动检查并升级已安装插件（只覆盖更新已有插件，不自动打开功能开关；更新 lvguo-core 后自动重启投屏服务生效）；设置页打开时也会检查插件更新（补上之前幕投不检查插件更新的缺口）
 
 - **0.8.24**：切下一集不再闪窗 —— mpv 加 `--keep-open=yes`（保留最后一帧/窗口与尺寸），EOF 改由 `eof-reached` 属性触发；同一 mpv 窗口连续播下一集（实测窗口 ID/尺寸全程不变，480×854）；最后一集/无续集仍 4 秒后回收窗口；加载失败重试期间 status 不再短暂 ended=true（suppress retry window）

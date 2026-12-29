@@ -4,8 +4,10 @@ import AppKit
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var installer = PluginInstaller.shared
+    @ObservedObject private var castPlus = CastPlusService.shared
     @State private var nameDraft = ""
     @State private var mpvPathDraft = ""
+    @State private var castPlusAdvanced = false
 
     var body: some View {
         TabView {
@@ -14,7 +16,7 @@ struct SettingsView: View {
             protocolTab.tabItem { Label(L.t("协议", "Protocols"), systemImage: "dot.radiowaves.left.and.right") }
             aboutTab.tabItem { Label(L.t("关于", "About"), systemImage: "info.circle") }
         }
-        .frame(width: 620, height: 520)
+        .frame(width: 680, height: 600)
         .onAppear {
             nameDraft = model.friendlyName
             mpvPathDraft = model.settings.mpvPath
@@ -274,113 +276,225 @@ struct SettingsView: View {
     // MARK: - 协议
 
     private var protocolTab: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("DLNA / UPnP")
-                Spacer()
-                Text(L.t("已启用 · AVTransport / RenderingControl / ConnectionManager",
-                         "Enabled · AVTransport / RenderingControl / ConnectionManager"))
-                    .foregroundStyle(.green)
-                    .font(.caption)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                AnyView(dlnaCard)
+                AnyView(phoneCastCard)
+                AnyView(googleCastCard)
+                AnyView(castPlusCard)
+                AnyView(liveCard)
+                AnyView(localSendCard)
+                HStack(spacing: 6) {
+                    Image(systemName: "xmark.circle")
+                    Text("Miracast / " + L.t("多屏协同", "Multi-Screen") + L.t("：系统级能力，不做", ": system-level, not supported"))
+                }
+                .font(.caption).foregroundStyle(.tertiary).padding(.top, 2)
             }
-            Divider()
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Google Cast")
-                    Text(CastService.resolveBinary() == nil
-                         ? L.t("此版本不包含 cast-receiver（Intel 版暂不支持 Google Cast）", "Not included in this build (no Google Cast on Intel)")
-                         : L.t("外挂 Go cast-receiver（默认关；需手机端支持 Cast）", "External Go cast-receiver (off by default; needs Cast on the phone)"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if model.castPort != 0 {
-                    Text(L.t("运行中 :\(model.castPort)", "Running :\(model.castPort)"))
-                        .font(.caption).foregroundStyle(.green)
-                }
-                Toggle("", isOn: Binding(get: { model.settings.castEnabled }, set: { model.setCast($0) }))
-                    .labelsHidden()
-                    .disabled(CastService.resolveBinary() == nil)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) { content() }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(nsColor: .controlBackgroundColor)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+    }
+
+    private func cardHeader<Accessory: View>(_ icon: String, _ tint: Color, _ title: String, _ subtitle: String,
+                                             @ViewBuilder accessory: () -> Accessory) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(tint).frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Divider()
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L.t("手机投屏（云视听小电视 / 果多）", "Phone casting (Bilibili TV / GuoDuo)"))
-                    Text(L.t("云视听小电视、哔哩哔哩、果多投屏列表可搜到本机并投屏；果多完整功能所需取流核心会自动后台安装",
-                             "Discoverable in 云视听小电视 / Bilibili / 果多 cast lists; the GuoDuo core plugin installs automatically in the background"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Toggle("", isOn: Binding(get: { model.settings.castReceiveEnabled }, set: { model.setCastReceive($0) }))
-                    .labelsHidden()
+            Spacer(minLength: 8)
+            accessory()
+        }
+    }
+
+    private func labeledRow(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(value).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing).textSelection(.enabled)
+        }
+    }
+
+    private var dlnaCard: some View {
+        card {
+            cardHeader("dot.radiowaves.left.and.right", .green, "DLNA / UPnP",
+                       L.t("AVTransport / RenderingControl / ConnectionManager，手机视频 App 可直接投到本机",
+                          "AVTransport / RenderingControl / ConnectionManager; cast from video apps")) {
+                Text(model.isRunning ? L.t("运行中", "Running") : L.t("已停止", "Stopped"))
+                    .font(.caption).foregroundStyle(model.isRunning ? .green : .secondary)
+            }
+        }
+    }
+
+    private var phoneCastCard: some View {
+        card {
+            cardHeader("play.tv", .blue, L.t("手机投屏（云视听小电视 / 果多）", "Phone casting (Bilibili TV / GuoDuo)"),
+                       L.t("云视听小电视、哔哩哔哩、果多投屏列表可搜到本机",
+                          "Discoverable in 云视听小电视 / Bilibili / 果多 cast lists")) {
+                Toggle("", isOn: Binding(get: { model.settings.castReceiveEnabled }, set: { model.setCastReceive($0) })).labelsHidden()
             }
             castPluginStatusRow
             if model.settings.castReceiveEnabled {
                 HStack {
-                    Text(L.t("果多账号", "GuoDuo account"))
+                    Text(L.t("果多账号", "GuoDuo account")).font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     if model.guoduoAccountName.isEmpty {
-                        Button(L.t("扫码登录…", "Sign in…")) { GuoDuoLoginController.shared.show() }
-                            .controlSize(.small)
+                        Button(L.t("扫码登录…", "Sign in…")) { GuoDuoLoginController.shared.show() }.controlSize(.small)
                     } else {
-                        Text(model.guoduoAccountName).foregroundStyle(.secondary)
-                        Button(L.t("退出登录", "Sign out")) { Task { await model.guoduoLogout() } }
+                        Text(model.guoduoAccountName).font(.caption).foregroundStyle(.secondary)
+                        Button(L.t("退出登录", "Sign out")) { Task { await model.guoduoLogout() } }.controlSize(.small)
                     }
                 }
             }
-            Divider()
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L.t("电视直播（Live TV）", "Live TV"))
-                        Text(L.t("自动发现并验证公开 IPTV 源，按分组选台（live 插件，约 0.3 MB）",
-                                 "Auto-discovers and verifies public IPTV sources, grouped channel picker (live plugin, ~0.3 MB)"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Toggle("", isOn: Binding(
-                        get: { model.settings.liveEnabled },
-                        set: { on in
-                            if on && !PluginStore.shared.isInstalled(.live) {
-                                startInstall(.live)
-                            } else {
-                                model.setLive(on)
-                            }
-                        }))
-                        .labelsHidden()
-                }
-                pluginRow(.live, sizeText: L.t("约 0.3 MB", "~0.3 MB"),
-                          openLabel: L.t("直播管理", "Manage"),
-                          openAction: { LiveWindowController.shared.show() })
-            }
-            Divider()
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(L.t("文件传送（LocalSend）", "File transfer (LocalSend)"))
-                    Spacer()
-                    if model.localSendRunning {
-                        Text(":" + String(model.localSendPort)).font(.caption).foregroundStyle(.green)
-                    }
-                    Button(L.t("消息与文件互传…", "Messages & Files…")) { MessageWindowController.shared.show() }
-                        .controlSize(.small)
-                    Toggle("", isOn: Binding(get: { model.settings.localSendEnabled }, set: { model.setLocalSend($0) }))
-                        .labelsHidden()
-                }
-                Text(L.t("手机 LocalSend / 简传 App 可发现「幕投」并发送文件；手机浏览器也可直接打开 \(model.webUploadURL) 上传。点「消息与文件互传…」可查看收到的消息、向其他设备反向发消息或发文件。文件保存到 ~/Downloads/幕投/。",
-                         "Phones running LocalSend can discover 幕投 and send files; or open \(model.webUploadURL) in a phone browser to upload. Click “Messages & Files…” to view received messages and send messages or files back. Files are saved to ~/Downloads/幕投/."))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Divider()
-            HStack {
-                Text("Miracast / " + L.t("多屏协同", "Multi-Screen"))
-                Spacer()
-                Text(L.t("系统级能力，不做", "System-level, not supported")).foregroundStyle(.secondary)
-            }
-            Spacer()
         }
-        .padding(16)
     }
 
-    // MARK: - 插件行
+    private var googleCastCard: AnyView {
+        let available = CastService.resolveBinary() != nil
+        return AnyView(card {
+            cardHeader("tv", .indigo, "Google Cast",
+                       available ? L.t("外挂 Go cast-receiver（默认关；需手机端支持 Cast）", "External Go cast-receiver (off by default; needs Cast on the phone)")
+                                 : L.t("此版本不包含 cast-receiver", "Not included in this build")) {
+                Toggle("", isOn: Binding(get: { model.settings.castEnabled }, set: { model.setCast($0) }))
+                    .labelsHidden().disabled(!available)
+            }
+            if model.castPort != 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Text(L.t("运行中 :\(model.castPort)", "Running :\(model.castPort)")).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }.padding(.leading, 32)
+            }
+        })
+    }
+
+    private var castPlusCard: some View {
+        card {
+            cardHeader("iphone.radiowaves.left.and.right", .orange, L.t("Cast+（华为鸿蒙无线投屏）", "Cast+ (HarmonyOS)"),
+                       L.t("鸿蒙手机「无线投屏」可搜到本机；首次输配对码后免输码重连，窗口内可反控",
+                          "HarmonyOS Wireless Projection; pair once with PIN, then auto-reconnect; reverse control in window")) {
+                Toggle("", isOn: Binding(
+                    get: { model.settings.castPlusEnabled },
+                    set: { on in
+                        if on && !PluginStore.shared.isInstalled(.castplus) { startInstall(.castplus) }
+                        else { model.setCastPlus(on) }
+                    })).labelsHidden()
+            }
+            pluginRow(.castplus, sizeText: L.t("约 2.2 MB", "~2.2 MB"))
+            if model.settings.castPlusEnabled { castPlusStatusView }
+        }
+    }
+
+    @ViewBuilder
+    private var castPlusStatusView: some View {
+        HStack(spacing: 6) {
+            Image(systemName: castPlus.lastError == nil ? (castPlus.isPlaying ? "play.circle.fill" : "antenna.radiowaves.left.and.right") : "exclamationmark.triangle.fill")
+                .foregroundStyle(castPlus.lastError == nil ? .green : .orange)
+            Text(castPlus.status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            Spacer()
+            if castPlus.isRunning {
+                Button(L.t("重启", "Restart")) { model.castPlusPluginDidChange() }.controlSize(.small)
+            }
+        }
+        if let code = castPlus.pin { castPlusPinRow(code) }
+        DisclosureGroup(isExpanded: $castPlusAdvanced) {
+            castPlusAdvancedView
+        } label: {
+            Text(L.t("高级设置", "Advanced")).font(.caption.weight(.medium))
+        }
+    }
+
+    private func castPlusPinRow(_ code: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "key.fill").foregroundStyle(.orange)
+            Text(L.t("配对码", "PIN")).font(.caption).foregroundStyle(.secondary)
+            Text(code).font(.system(size: 20, weight: .bold, design: .monospaced))
+            if let ip = castPlus.pairingIP { Text(ip).font(.caption).foregroundStyle(.secondary) }
+            Spacer()
+        }.padding(.leading, 32)
+    }
+
+    private var castPlusAdvancedView: AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 8) {
+            labeledRow(L.t("绑定状态", "Binding"), castPlus.bindingText)
+            if !castPlus.endpointText.isEmpty { labeledRow(L.t("本机监听", "Listening"), castPlus.endpointText) }
+            if !castPlus.statsText.isEmpty { labeledRow(L.t("实时统计", "Live stats"), castPlus.statsText) }
+            Divider()
+            Picker(L.t("画质档位（切换后重连）", "Quality (reconnect after change)"), selection: Binding(
+                get: { model.settings.castPlusProfile },
+                set: { model.setCastPlusProfile($0) })) {
+                ForEach(CastPlusProfile.all) { p in Text(p.title).tag(p.id) }
+            }
+            Picker(L.t("画面比例", "Video view mode"), selection: Binding(
+                get: { model.settings.castPlusViewMode },
+                set: { model.setCastPlusViewMode($0) })) {
+                Text(L.t("自动裁剪黑边", "Auto crop sides")).tag("auto")
+                Text(L.t("裁剪黑边", "Trim sides")).tag("trim-sides")
+                Text(L.t("柔化侧边", "Soften sides")).tag("soft-sides")
+                Text(L.t("紧凑（单应用）", "Compact (single app)")).tag("compact")
+            }
+            Toggle(isOn: Binding(
+                get: { model.settings.castPlusMirrorControl },
+                set: { model.setCastPlusMirrorControl($0) })) {
+                Text(L.t("默认开启反控（窗口内按 C 可临时开关）", "Reverse control on by default (C toggles in window)"))
+            }
+            HStack(spacing: 8) {
+                Button(L.t("重置配对身份", "Reset device identity")) { castPlus.resetIdentity() }.controlSize(.small)
+                Button(L.t("打开数据目录", "Open data folder")) { castPlus.openDataDir() }.controlSize(.small)
+                Spacer()
+            }
+            Text(L.t("反控：左键点击/长按/拖动、滚轮、方向键、右键或 Esc 返回；C 开关反控，F 全屏，M 静音，W 切换比例。占用 UDP 5684 / TCP 62110，与 CastPlus.app 及另一宿主互斥（只能开一个）。",
+                     "Reverse control: click/long-press/drag, scroll, arrows, right-click/Esc for back; C toggle, F fullscreen, M mute, W aspect. Uses UDP 5684 / TCP 62110; only one Cast+ receiver may run."))
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 6))
+    }
+
+    private var liveCard: some View {
+        card {
+            cardHeader("tv.inset.filled", .indigo, L.t("电视直播（Live TV）", "Live TV"),
+                       L.t("自动发现并验证公开 IPTV 源，按分组选台", "Auto-discovers and verifies public IPTV sources, grouped picker")) {
+                Toggle("", isOn: Binding(
+                    get: { model.settings.liveEnabled },
+                    set: { on in
+                        if on && !PluginStore.shared.isInstalled(.live) { startInstall(.live) }
+                        else { model.setLive(on) }
+                    })).labelsHidden()
+            }
+            pluginRow(.live, sizeText: L.t("约 0.3 MB", "~0.3 MB"),
+                      openLabel: L.t("直播管理", "Manage"),
+                      openAction: { LiveWindowController.shared.show() })
+        }
+    }
+
+    private var localSendCard: some View {
+        card {
+            cardHeader("arrow.up.arrow.down.circle", .teal, L.t("文件传送（LocalSend）", "File transfer (LocalSend)"),
+                       L.t("手机 LocalSend / 简传或浏览器上传到本机；文件保存到 ~/Downloads/幕投/",
+                          "LocalSend or browser upload; files saved to ~/Downloads/幕投/")) {
+                Toggle("", isOn: Binding(get: { model.settings.localSendEnabled }, set: { model.setLocalSend($0) })).labelsHidden()
+            }
+            HStack(spacing: 8) {
+                if model.localSendRunning {
+                    Label(":" + String(model.localSendPort), systemImage: "checkmark.circle.fill")
+                        .font(.caption).foregroundStyle(.green)
+                }
+                Spacer()
+                Text(model.webUploadURL).font(.caption2).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+                Button(L.t("消息与文件互传…", "Messages & Files…")) { MessageWindowController.shared.show() }.controlSize(.small)
+            }
+            .padding(.leading, 32)
+        }
+    }
 
     @ViewBuilder
     private func pluginRow(_ kind: PluginKind, sizeText: String,
@@ -500,8 +614,8 @@ struct SettingsView: View {
                 .interpolation(.high)
                 .frame(width: 60, height: 60)
             Text(AppIdentity.name).font(.title2.bold())
-            Text(L.t("版本 0.8.25 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
-                     "Version 0.8.25 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
+            Text(L.t("版本 0.8.26 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
+                     "Version 0.8.26 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 Link("GitHub · zlizpro", destination: URL(string: "https://github.com/zlizpro")!)

@@ -40,6 +40,8 @@ func configureMacPluginKit() {
                 }
             case .live:
                 AppModel.shared.setLive(true)
+            case .castplus:
+                if AppModel.shared.settings.castPlusEnabled { AppModel.shared.castPlusPluginDidChange() } else { AppModel.shared.setCastPlus(true) }
             default:
                 break
             }
@@ -50,6 +52,8 @@ func configureMacPluginKit() {
                 if AppModel.shared.settings.guoduoEnabled || AppModel.shared.settings.castReceiveEnabled {
                     AppModel.shared.castPluginDidChange()
                 }
+            case .castplus:
+                if AppModel.shared.settings.castPlusEnabled { AppModel.shared.castPlusPluginDidChange() }
             default:
                 break
             }
@@ -64,6 +68,8 @@ func configureMacPluginKit() {
                 }
             case .live:
                 AppModel.shared.setLive(false)
+            case .castplus:
+                if AppModel.shared.settings.castPlusEnabled { AppModel.shared.setCastPlus(false) }
             default:
                 break
             }

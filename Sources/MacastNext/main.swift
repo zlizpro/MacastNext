@@ -16,7 +16,7 @@ configureMacPluginKit()
 let cliArgs = CommandLine.arguments
 
 func printVersion() {
-    let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.25"
+    let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8.26"
     print("\(AppIdentity.name) \(v)")
 }
 
