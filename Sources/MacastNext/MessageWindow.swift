@@ -41,6 +41,15 @@ struct MessageListView: View {
         }
     }
 
+    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        guard let last = model.messages.last?.id else { return }
+        if animated {
+            withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(last, anchor: .bottom) }
+        } else {
+            DispatchQueue.main.async { proxy.scrollTo(last, anchor: .bottom) }
+        }
+    }
+
     private func pickFiles() {
         guard let d = selectedDevice else { return }
         let panel = NSOpenPanel()
@@ -73,13 +82,17 @@ struct MessageListView: View {
                 .padding(24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(model.messages.reversed()) { m in
-                            MessageRow(message: m)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(model.messages) { m in
+                                MessageRow(message: m).id(m.id)
+                            }
                         }
+                        .padding(14)
                     }
-                    .padding(14)
+                    .onAppear { scrollToBottom(proxy, animated: false) }
+                    .onChange(of: model.messages.last?.id) { _ in scrollToBottom(proxy) }
                 }
             }
             Divider()
