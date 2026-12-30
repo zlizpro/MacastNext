@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.27</title>
+            <pubDate>Wed, 30 Dec 2026 09:47:59 +0800</pubDate>
+            <sparkle:version>45</sparkle:version>
+            <sparkle:shortVersionString>0.8.27</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.27 — 消息窗口样式与檐雀统一 + 按时间顺序 + 随系统主题]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.27/MacastNext-0.8.27-macOS-x86_64.zip" sparkle:edSignature="qEFWK7hICV5ibXsILMEsRTBDQrS8SnFUQNoPEHYFnsZqn3MEATmjXkMxNAvqfhVX4Gu5F1MjvMmKQtO/RbkeDA==" length="82305084" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.26</title>
             <pubDate>Tue, 29 Dec 2026 18:08:08 +0800</pubDate>
             <sparkle:version>44</sparkle:version>
