@@ -342,7 +342,7 @@ struct SettingsView: View {
                                     ? "127.0.0.1:0" : (model.addressText.components(separatedBy: " · ").first ?? "")) + "/pair"
         return AnyView(card {
             cardHeader("key.fill", .orange, L.t("投屏配对", "Cast pairing"),
-                       L.t("首次投屏需要配对确认；已配对设备可查看并移除", "Pair once before casting; paired devices can be viewed and removed")) {
+                       L.t("默认关闭；开启后首次投屏需先配对，已配对设备可移除", "Off by default; when enabled, new devices must pair first")) {
                 Toggle("", isOn: Binding(get: { trust.pairingRequired }, set: { trust.setPairingRequired($0) }))
                     .labelsHidden()
             }
@@ -664,8 +664,8 @@ struct SettingsView: View {
                 .interpolation(.high)
                 .frame(width: 60, height: 60)
             Text(AppIdentity.name).font(.title2.bold())
-            Text(L.t("版本 0.8.29 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
-                     "Version 0.8.29 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
+            Text(L.t("版本 0.8.30 · 纯 Swift 原生 DLNA 投屏接收端（Macast 的 Swift 重写）",
+                     "Version 0.8.30 · native Swift DLNA cast receiver (a Swift rewrite of Macast)"))
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 Link("GitHub · zlizpro", destination: URL(string: "https://github.com/zlizpro")!)

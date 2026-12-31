@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.30</title>
+            <pubDate>Thu, 31 Dec 2026 15:12:16 +0800</pubDate>
+            <sparkle:version>48</sparkle:version>
+            <sparkle:shortVersionString>0.8.30</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.30 — 修复配对默认开启导致手机无法连接]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.30/MacastNext-0.8.30-macOS-x86_64.zip" sparkle:edSignature="GS07Fw4lpHlaxAEwPv9sj2X2vCh1KnaHOILy04Sn0wNeQp6k7PIw1s9zRR/F1Bgn9CtgpkgXFbv0TrcF9/lWAA==" length="82351611" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.29</title>
             <pubDate>Thu, 31 Dec 2026 15:00:43 +0800</pubDate>
             <sparkle:version>47</sparkle:version>
