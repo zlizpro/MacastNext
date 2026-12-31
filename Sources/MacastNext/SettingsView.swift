@@ -338,33 +338,17 @@ struct SettingsView: View {
     }
 
     private var castTrustCard: AnyView {
-        let pairURL = "http://" + ((model.addressText.components(separatedBy: " · ").first ?? "").isEmpty
-                                    ? "127.0.0.1:0" : (model.addressText.components(separatedBy: " · ").first ?? "")) + "/pair"
-        return AnyView(card {
+        AnyView(card {
             cardHeader("key.fill", .orange, L.t("投屏配对", "Cast pairing"),
-                       L.t("默认关闭；开启后首次投屏需先配对，已配对设备可移除", "Off by default; when enabled, new devices must pair first")) {
+                       L.t("新设备第一次投屏会在 Mac 弹窗确认，允许后自动记住", "New devices are confirmed once on Mac and remembered")) {
                 Toggle("", isOn: Binding(get: { trust.pairingRequired }, set: { trust.setPairingRequired($0) }))
                     .labelsHidden()
             }
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let code = trust.pairingCode {
-                        Text(L.t("配对码", "Pairing code") + "  " + code)
-                            .font(.system(size: 20, weight: .bold, design: .monospaced))
-                        Text(L.t("在手机浏览器打开 \(pairURL) 输入配对码，5 分钟内有效", "Open \(pairURL) on the phone and enter the code (valid 5 minutes)"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        Text(L.t("未生成配对码", "No pairing code"))
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(L.t("Cast+ 配对成功会自动信任手机；DLNA / NVA 手机可在浏览器打开 \(pairURL) 输入配对码",
-                                 "Cast+ pairing trusts the phone automatically; for DLNA / NVA open \(pairURL) in the phone browser"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                Button(L.t("生成配对码", "New code")) { _ = trust.startPairing() }
-                    .controlSize(.small)
-            }
+            Text(L.t("新设备投屏需要确认", "Confirm new devices"))
+                .font(.system(size: 12, weight: .medium))
+            Text(L.t("第一次投屏时会在 Mac 弹窗：允许并记住 / 拒绝；6 秒无操作自动拒绝本次请求。关闭后局域网任何设备都能直接投屏。Cast+ 配对成功会自动记住设备。",
+                     "First cast from a new device pops up on Mac: Allow & remember / Deny; no action in 6s denies this attempt. Off: any LAN device can cast. Cast+ pairing trusts the device automatically."))
+                .font(.caption).foregroundStyle(.secondary)
             Divider()
             if trust.devices.isEmpty {
                 Text(L.t("暂无已配对设备", "No paired devices yet"))
@@ -381,6 +365,7 @@ struct SettingsView: View {
                             .controlSize(.small)
                     }
                 }
+                HStack { Spacer(); Button(L.t("全部清除", "Clear all")) { trust.removeAll() }.controlSize(.small) }
             }
         })
     }
