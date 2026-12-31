@@ -527,6 +527,7 @@ final class AppModel: ObservableObject {
             return
         }
 
+        CastTrustStore.shared.pairHTTPPort = http.port
         _ = UserScripts.dir   // make sure ~/Library/Application Support/MacastNext/scripts exists
 
         let ssdp = SSDPService(uuid: s.uuid, httpPort: http.port, server: serverHeader, nvaEnabled: s.nvaEnabled)
