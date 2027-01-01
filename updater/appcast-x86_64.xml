@@ -6,6 +6,15 @@
         <description>Most recent changes with links to updates.</description>
         <language>zh-CN</language>
         <item>
+            <title>Version 0.8.33</title>
+            <pubDate>Fri, 01 Jan 2027 15:59:38 +0800</pubDate>
+            <sparkle:version>51</sparkle:version>
+            <sparkle:shortVersionString>0.8.33</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[幕投 v0.8.33 — 网页上传页统一深色样式 + 文件列表/下载]]></description>
+            <enclosure url="https://github.com/zlizpro/MacastNext/releases/download/v0.8.33/MacastNext-0.8.33-macOS-x86_64.zip" sparkle:edSignature="XaJCshd+bSOrBkSfwyEGAT+mqYsWObh1G7pfR8YPc09ERc81j3meoD9Uzr+2/RDgR7gXsPoYaI9J5EhU5yGFDw==" length="82385716" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.8.32</title>
             <pubDate>Fri, 01 Jan 2027 15:39:24 +0800</pubDate>
             <sparkle:version>50</sparkle:version>
