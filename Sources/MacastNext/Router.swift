@@ -112,6 +112,12 @@ final class Router {
         if req.method == "POST", req.path == "/api/files/upload" {
             return handleFileUpload(req)
         }
+        if req.method == "GET", req.path == "/api/files" {
+            return handleInboxFiles()
+        }
+        if req.method == "GET", req.path.hasPrefix("/api/download/") {
+            return handleInboxDownload(req)
+        }
         if req.method == "POST", req.path == "/api/message" {
             return handleMessage(req)
         }
@@ -218,6 +224,51 @@ final class Router {
         Log.shared.info("cast-forward action=\(action) title=\(title) url=\(url.prefix(120))")
         onCastForward?(action, url, title)
         return HTTPResponse(status: 200, contentType: "application/json", body: "{\"ok\":true}")
+    }
+
+    /// 收件箱（~/Downloads/幕投/）里的文件，按修改时间新→旧排序。
+    private func inboxFiles() -> [(name: String, url: URL, size: Int64)] {
+        let fm = FileManager.default
+        let dir = FileInbox.dir
+        guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return [] }
+        var out: [(name: String, url: URL, size: Int64, mdate: Date)] = []
+        for n in names where !n.hasPrefix(".") {
+            let u = dir.appendingPathComponent(n)
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: u.path, isDirectory: &isDir), !isDir.boolValue else { continue }
+            let attrs = try? fm.attributesOfItem(atPath: u.path)
+            let size = (attrs?[.size] as? Int64) ?? 0
+            let mdate = (attrs?[.modificationDate] as? Date) ?? Date.distantPast
+            out.append((n, u, size, mdate))
+        }
+        out.sort { $0.mdate > $1.mdate }
+        return out.map { ($0.name, $0.url, $0.size) }
+    }
+
+    /// GET /api/files → {"files":[{"id":name,"name":name,"size":n}]}
+    private func handleInboxFiles() -> HTTPResponse {
+        let list = inboxFiles().map { ["id": $0.name, "name": $0.name, "size": $0.size] as [String: Any] }
+        let data = (try? JSONSerialization.data(withJSONObject: ["files": list])) ?? Data("{\"files\":[]}".utf8)
+        return HTTPResponse(status: 200, contentType: "application/json; charset=utf-8", body: String(decoding: data, as: UTF8.self))
+    }
+
+    /// GET /api/download/<id> → 下发收件箱里的文件
+    private func handleInboxDownload(_ req: HTTPRequest) -> HTTPResponse {
+        let raw = String(req.path.dropFirst("/api/download/".count))
+        let name = raw.removingPercentEncoding ?? raw
+        guard let f = inboxFiles().first(where: { $0.name == name }),
+              FileManager.default.fileExists(atPath: f.url.path) else {
+            return HTTPResponse(status: 404, contentType: "text/plain", body: "Not Found")
+        }
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
+        let encName = f.name.addingPercentEncoding(withAllowedCharacters: allowed) ?? "file"
+        guard let data = try? Data(contentsOf: f.url) else {
+            return HTTPResponse(status: 500, contentType: "text/plain", body: "Read failed")
+        }
+        return HTTPResponse(status: 200,
+                            headers: ["Content-Type": "application/octet-stream",
+                                      "Content-Disposition": "attachment; filename*=UTF-8''\(encName)"],
+                            body: data)
     }
 
     /// POST /api/files/upload?name=<fileName>  raw body → ~/Downloads/幕投/
